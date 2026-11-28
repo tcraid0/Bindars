@@ -206,7 +206,7 @@ function HeaderComponent({
           type="button"
           onClick={onGoHome}
           aria-current={atHome ? "page" : undefined}
-          className="flex items-center gap-1.5 ml-1 px-2 py-1 rounded-control text-sm text-text-secondary hover:bg-bg-tertiary hover:text-text-primary aria-[current=page]:bg-bg-tertiary aria-[current=page]:text-text-primary transition-colors duration-120"
+          className="flex items-center gap-1.5 ml-1 px-2 py-1 rounded-control text-sm text-text-secondary hover:bg-bg-tertiary hover:text-text-primary aria-[current=page]:text-text-primary transition-colors duration-120"
           title={`Home (${formatShortcutLabel("goHome")})`}
         >
           <svg className="size-5 overflow-visible" aria-hidden="true"><use href="#bindars-symbol" /></svg>
