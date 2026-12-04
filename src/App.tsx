@@ -48,7 +48,7 @@ import { useTheme } from "./hooks/useTheme";
 import { useEditor } from "./hooks/useEditor";
 import { useReaderSettings } from "./hooks/useReaderSettings";
 import { useReaderPanels } from "./hooks/useReaderPanels";
-import { readerPanelBalance } from "./lib/reader-panels";
+import { hasVisibleReaderPanel, readerPanelBalance } from "./lib/reader-panels";
 import { readerColumnWidthPx } from "./lib/reader-settings";
 import { displayHighlightColor } from "./lib/annotation-record";
 import { useMarkdownFile } from "./hooks/useMarkdownFile";
@@ -3484,20 +3484,7 @@ function App() {
         />
       )}
 
-      {isDocumentOpen(content) && !focusMode && !printing && !presentationMode && (
-        <div className="print-hide h-[2px] bg-bg-secondary shrink-0">
-          <div
-            ref={progressBarRef}
-            className="h-full bg-accent origin-left"
-            style={{
-              transform: "scaleX(0)",
-              transition: reducedMotion ? "none" : "transform 80ms linear",
-            }}
-          />
-        </div>
-      )}
-
-      <div className="flex flex-1 min-h-0 relative">
+      <div className="flex flex-1 min-h-0 relative" data-side-panels={hasVisibleReaderPanel(visiblePanels) ? "shown" : "hidden"}>
         <Sidebar
           visible={visiblePanels.sidebar}
           recentFiles={sidebarRecentFiles}
@@ -3525,7 +3512,17 @@ function App() {
         />
 
         {/* Search stays above the scroller so navigating a match cannot hide it. */}
-        <div className="reader-column flex flex-col flex-1 min-w-0 min-h-0 relative" inert={presentationMode}>
+        <div className="reader-column flex flex-col flex-1 min-w-0 min-h-0 relative bg-bg-primary" inert={presentationMode}>
+          {isDocumentOpen(content) && !focusMode && !printing && !presentationMode && (
+            <div
+              ref={progressBarRef}
+              className="reading-progress print-hide origin-left"
+              style={{
+                transform: "scaleX(0)",
+                transition: reducedMotion ? "none" : "transform 80ms linear",
+              }}
+            />
+          )}
           {interfaceZoom.error && <p role="status" className="p-3 text-sm">{interfaceZoom.error}</p>}
           {passageNotice && <p role="status" className="p-3 text-sm">{passageNotice} <button onClick={() => { setPassageNotice(null); search.clear(); }}>Dismiss</button></p>}
           {!editing && (
@@ -3565,7 +3562,7 @@ function App() {
               ref={mainScrollRef}
               tabIndex={-1}
               aria-label="Document"
-              className={`flex-1 ${documentOpen ? "overflow-y-scroll" : "overflow-y-auto"} reading-surface bg-bg-primary min-w-0 min-h-0 relative`}
+              className={`flex-1 ${documentOpen ? "overflow-y-scroll" : "overflow-y-auto"} reading-surface min-w-0 min-h-0 relative`}
             >
               {loading && (
                 // Over a shown document a quick open stays off the page, so it cannot

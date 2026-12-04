@@ -435,11 +435,12 @@ body {
 /* Use the space outside the text column to lean toward the window centre.
    Keep a gutter next to the panels when space allows. */
 .reading-pane {
-  --reader-scrollbar-width: 8px;
+  --reader-scrollbar-width: 10px;
   --reader-panel-gutter: 48px;
   --reader-free-space: max(0px, 100% - var(--reader-column-width, 100%) - var(--reader-scrollbar-width) - 2 * var(--reader-panel-gutter));
   --reader-lean-start: clamp(0px, var(--reader-panel-balance, 0px), var(--reader-free-space));
   --reader-lean-end: clamp(0px, calc(-1 * var(--reader-panel-balance, 0px)), var(--reader-free-space));
+  --page-fade-depth: 20px;
 }
 
 .reading-surface {
@@ -449,6 +450,46 @@ body {
 
 .reading-surface::-webkit-scrollbar {
   width: var(--reader-scrollbar-width);
+}
+
+/* Scrolling text dissolves into the top edge of the page instead of being cut. */
+@media screen {
+  .reading-pane::before {
+    content: "";
+    position: absolute;
+    z-index: 5;
+    top: 0;
+    left: 0;
+    right: var(--reader-scrollbar-width);
+    height: var(--page-fade-depth);
+    pointer-events: none;
+    background: linear-gradient(var(--bg-primary), transparent);
+  }
+}
+
+/* The page is a card on the desk while a side panel shows beside it and the
+   window has room for the gap. Otherwise it meets the panels and window edges
+   (flush). App.tsx sets data-side-panels from the panels actually shown. */
+@media screen and (min-width: 860px) {
+  [data-side-panels="shown"] > .reader-column {
+    margin: 0 8px 8px;
+    border-radius: var(--radius-surface);
+    box-shadow: var(--elevation-page);
+    overflow: hidden;
+  }
+}
+
+/* Reading progress is the page's top edge, scaled by App.tsx. It stays above
+   the fade and the Edit formatting bar, below the Find bar. */
+.reading-progress {
+  position: absolute;
+  z-index: 25;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
 }
 
 /* Keep document selections inside the focused reader; panel text stays selectable otherwise. */
@@ -1749,7 +1790,8 @@ body[data-printing] .print-hide {
 
   html,
   #root,
-  #root > div {
+  #root > div,
+  .reader-column {
     background: white !important;
     color: black !important;
   }

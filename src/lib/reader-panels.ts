@@ -17,6 +17,11 @@ export function fitReaderPanels(width: number, requested: ReaderPanels, preferre
   return visible;
 }
 
+/** Whether any side panel shows beside the page; the page is a card on the desk only then. */
+export function hasVisibleReaderPanel(visible: ReaderPanels): boolean {
+  return visible.sidebar || visible.toc || visible.notes;
+}
+
 /** Net width of the visible right-hand panels relative to the Sidebar. */
 export function readerPanelBalance(visible: ReaderPanels): number {
   const width = (panel: ReaderPanel) => (visible[panel] ? READER_PANEL_WIDTHS[panel] : 0);
