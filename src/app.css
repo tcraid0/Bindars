@@ -390,10 +390,6 @@ body {
   letter-spacing: 0.01em;
 }
 
-.command-palette-shell {
-  border-color: color-mix(in srgb, var(--border) 85%, var(--accent) 15%);
-}
-
 .command-palette-input-wrap {
   border: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
   border-radius: var(--radius-control);
@@ -1739,9 +1735,8 @@ body[data-printing] .print-hide {
   align-items: center;
   gap: 1rem;
   padding: 0.75rem 1rem;
-  border: 1px solid var(--border);
   border-radius: var(--radius-surface);
-  background: var(--bg-secondary);
+  @apply surface-raised;
   color: var(--text-primary);
 }
 
@@ -2503,19 +2498,31 @@ body[data-printing] .print-hide {
 }
 .recent-file-details > div {
   padding: 0.625rem 0.75rem;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
   border-radius: var(--radius-surface);
-  box-shadow: 0 3px 12px #0002;
+  @apply surface-raised;
 }
 .recent-file-details p + p { margin-top: 0.375rem; }
-.document-row:hover {
-  background: var(--bg-tertiary);
+/* Sidebar rows are inset rounded shapes on the desk. The shape is drawn
+   behind the row, so the row itself (and its click target) stays full width. */
+.document-sidebar .document-row {
+  position: relative;
+  isolation: isolate;
+  /* The text stays where the old 3px current-row bar left it. */
+  padding-inline: 0.9375rem;
 }
-.document-row[aria-current],
-.document-row[data-current] {
-  border-left-color: var(--accent-indicator);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+.document-sidebar .document-row::before {
+  content: "";
+  position: absolute;
+  inset: 1px 8px;
+  z-index: -1;
+  border-radius: var(--radius-control);
+  transition: background-color 120ms;
+}
+.document-sidebar .document-row:hover::before {
+  background: var(--bg-hover);
+}
+.document-sidebar .document-row:is([aria-current], [data-current])::before {
+  background: var(--bg-selected);
 }
 .document-problem {
   padding: 0 0.9rem 0.75rem;
@@ -2669,10 +2676,8 @@ body[data-printing] .print-hide {
   max-height: 50vh;
   overflow-y: auto;
   padding: .35rem;
-  border: 1px solid var(--border);
   border-radius: var(--radius-surface);
-  background: var(--bg-secondary);
-  box-shadow: 0 8px 24px rgb(0 0 0 / .12);
+  @apply surface-raised;
 }
 .markdown-formatting-menu-more { left: auto; right: 0; }
 .markdown-formatting-menu button { display: flex; width: 100%; text-align: left; gap: .5rem; }
@@ -2727,10 +2732,8 @@ body[data-printing] .print-hide {
     left: 0;
     right: 0;
     padding: .75rem;
-    border: 1px solid var(--border);
     border-radius: var(--radius-surface);
-    background: var(--bg-secondary);
-    box-shadow: 0 8px 24px rgb(0 0 0 / .12);
+    @apply surface-raised;
   }
 }
 /* Focus-mode chrome stays in its existing lane above the writing controls. */

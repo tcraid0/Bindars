@@ -3787,7 +3787,7 @@ function App() {
         <div
           role="status"
           data-character-focus
-          className="print-hide fixed bottom-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2 rounded-full bg-bg-secondary border border-border shadow-lg select-none"
+          className="print-hide fixed bottom-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2 rounded-full surface-raised select-none"
         >
           <span className="text-sm text-accent-text font-medium truncate max-w-[200px]">
             {focusedCharacter}

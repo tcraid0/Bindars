@@ -18,7 +18,7 @@ function ShortcutOverlayComponent({ visible, onClose }: ShortcutOverlayProps) {
       initialFocusRef={closeRef}
       onDismiss={onClose}
       backdropClassName="print-hide fixed inset-0 z-50 flex items-center justify-center"
-      className="shortcut-card w-full max-w-[420px] max-h-[calc(100vh-2rem)] overflow-y-auto mx-4 bg-bg-secondary border border-border rounded-surface shadow-lg p-6"
+      className="shortcut-card w-full max-w-[420px] max-h-[calc(100vh-2rem)] overflow-y-auto mx-4 surface-raised rounded-surface p-6"
       titleClassName="font-reading italic text-lg text-text-primary"
       renderHeader={(title) => (
         <div className="flex items-center justify-between mb-5">

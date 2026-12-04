@@ -7,7 +7,9 @@ import { SaveWhisper } from "./SaveWhisper";
 import { useDismissiblePopover } from "../hooks/useDismissiblePopover";
 import { FolderIcon } from "./icons";
 
-const textButtonClass = "rounded-control text-sm text-text-secondary hover:bg-bg-tertiary hover:text-text-primary transition-colors duration-120";
+const textButtonClass = "rounded-control text-sm text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors duration-120";
+// A full-width row in a toolbar menu (Export, View).
+const menuRowClass = "w-full text-left px-3 py-2 text-sm text-text-primary hover:bg-bg-hover transition-colors duration-120";
 
 interface HeaderProps {
   onFind?: () => void;
@@ -346,7 +348,7 @@ function HeaderComponent({
                       ref={exportPanelRef}
                       role="group"
                       aria-label="Export options"
-                      className="document-header-popover absolute right-0 mt-1 w-[220px] bg-bg-secondary border border-border rounded-surface shadow-lg py-1 z-50"
+                      className="document-header-popover absolute right-0 mt-1 w-[220px] surface-raised rounded-surface py-1 z-50"
                       style={{ animation: "fadeIn 100ms ease" }}
                     >
                       {onMakeCopy && filePath && (
@@ -354,13 +356,13 @@ function HeaderComponent({
                           type="button"
                           disabled={!canToggleEdit}
                           onClick={() => { dismissExport(true); onMakeCopy(); }}
-                          className="w-full text-left px-3 py-2 text-sm text-text-primary hover:bg-bg-tertiary disabled:opacity-50"
+                          className={`${menuRowClass} disabled:opacity-50`}
                         >Make a copy…</button>
                       )}
                       <button
                         type="button"
                         onClick={handlePrint}
-                        className="w-full text-left px-3 py-2 text-sm text-text-primary hover:bg-bg-tertiary transition-colors duration-120 flex items-center gap-2"
+                        className={`${menuRowClass} flex items-center gap-2`}
                       >
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <polyline points="6 9 6 2 18 2 18 9" />
@@ -375,7 +377,7 @@ function HeaderComponent({
                           type="button"
                           onClick={handlePresent}
                           disabled={!canPresent}
-                          className="w-full text-left px-3 py-2 text-sm text-text-primary hover:bg-bg-tertiary transition-colors duration-120 flex items-center gap-2 disabled:opacity-50 disabled:pointer-events-none"
+                          className={`${menuRowClass} flex items-center gap-2 disabled:opacity-50 disabled:pointer-events-none`}
                         >
                           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <rect x="2" y="3" width="20" height="14" rx="2" />
@@ -437,11 +439,11 @@ function HeaderComponent({
         <div className="relative text-sm">
           <button ref={viewTriggerRef} aria-expanded={viewOpen} aria-controls={viewOpen ? viewId : undefined}
             title="Interface zoom" className={`p-1.5 ${textButtonClass}`} onClick={event => { event.currentTarget.focus(); setViewOpen(open => !open); }}>View</button>
-          {viewOpen && <div id={viewId} ref={viewPanelRef} role="group" aria-label="Interface zoom" className="document-header-popover interface-zoom-controls absolute right-0 z-50 bg-bg-secondary border border-border rounded-surface p-2 w-44">
-            <p>Interface: {Math.round(zoom * 100)}%</p>
-            <button className="block p-2" onClick={() => onZoom?.(1)}>Zoom In</button>
-            <button className="block p-2" onClick={() => onZoom?.(-1)}>Zoom Out</button>
-            <button className="block p-2" onClick={() => onZoom?.(0)}>Actual Size</button>
+          {viewOpen && <div id={viewId} ref={viewPanelRef} role="group" aria-label="Interface zoom" className="document-header-popover interface-zoom-controls absolute right-0 mt-1 z-50 surface-raised rounded-surface py-1 w-44">
+            <p className="px-3 py-1.5 text-[11px] text-text-muted">Interface: {Math.round(zoom * 100)}%</p>
+            <button className={menuRowClass} onClick={() => onZoom?.(1)}>Zoom In</button>
+            <button className={menuRowClass} onClick={() => onZoom?.(-1)}>Zoom Out</button>
+            <button className={menuRowClass} onClick={() => onZoom?.(0)}>Actual Size</button>
           </div>}
         </div>
         <button

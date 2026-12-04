@@ -5380,7 +5380,7 @@ test("palette input retains arrow selection and Enter activation", async () => {
     const input = document.querySelector('.command-palette-shell input');
     assert.equal(dispatchElementKey(input, "ArrowDown").defaultPrevented, true);
     assert.ok(document.activeElement === input);
-    assert.ok(document.querySelectorAll('.command-palette-shell [role="option"]')[1].classList.contains("bg-bg-tertiary"));
+    assert.ok(document.querySelectorAll('.command-palette-shell [role="option"]')[1].classList.contains("bg-bg-hover"));
     const selected = document.getElementById(input.getAttribute('aria-activedescendant'));
     const expectedName = selected.textContent.includes('Beta.md') ? 'Beta.md' : 'Alpha.md';
     assert.equal(dispatchElementKey(input, "Enter").defaultPrevented, true);

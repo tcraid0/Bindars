@@ -100,7 +100,7 @@ function ReaderControlsComponent({
       ref={panelRef}
       role="dialog"
       aria-labelledby={titleId}
-      className="print-hide absolute right-4 z-50 w-[272px] bg-bg-secondary border border-border rounded-surface shadow-lg p-4 mt-2 overflow-y-auto"
+      className="print-hide absolute right-4 z-50 w-[272px] surface-raised rounded-surface p-4 mt-2 overflow-y-auto"
       style={{
         // The positioned body container starts below the header and stays out
         // of document scrolling. Use its available height without counting the
@@ -170,7 +170,7 @@ function ReaderControlsComponent({
               className={`px-2 py-1.5 text-[11px] rounded-control transition-colors duration-120 text-left leading-tight ${
                 settings.fontFamily === opt.value
                   ? "bg-accent-fill text-on-accent font-medium"
-                  : "bg-bg-tertiary text-text-secondary hover:text-text-primary"
+                  : "bg-bg-hover text-text-secondary hover:text-text-primary"
               }`}
               style={{ fontFamily: resolveFontCss(opt.value) }}
               title={opt.label}
@@ -194,7 +194,7 @@ function ReaderControlsComponent({
               className={`flex-1 px-2 py-1.5 text-[11px] rounded-control transition-colors duration-120 ${
                 settings.paragraphSpacing === opt.value
                   ? "bg-accent-fill text-on-accent font-medium"
-                  : "bg-bg-tertiary text-text-secondary hover:text-text-primary"
+                  : "bg-bg-hover text-text-secondary hover:text-text-primary"
               }`}
             >
               {opt.label}
@@ -297,7 +297,7 @@ function ToggleRow({
         aria-checked={checked}
         onClick={onToggle}
         className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-150 ${
-          checked ? "bg-accent-fill" : "bg-bg-tertiary"
+          checked ? "bg-accent-fill" : "bg-bg-hover"
         }`}
       >
         <span
@@ -335,7 +335,7 @@ function ControlRow({
           onClick={onDecrease}
           disabled={!canDecrease}
           aria-label={`Decrease ${label.toLowerCase()}`}
-          className="w-6 h-6 flex items-center justify-center rounded-control bg-bg-tertiary text-text-secondary hover:text-text-primary text-sm font-medium transition-colors duration-120 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-text-secondary"
+          className="w-6 h-6 flex items-center justify-center rounded-control bg-bg-hover text-text-secondary hover:text-text-primary text-sm font-medium transition-colors duration-120 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-text-secondary"
         >
           -
         </button>
@@ -345,7 +345,7 @@ function ControlRow({
           onClick={onIncrease}
           disabled={!canIncrease}
           aria-label={`Increase ${label.toLowerCase()}`}
-          className="w-6 h-6 flex items-center justify-center rounded-control bg-bg-tertiary text-text-secondary hover:text-text-primary text-sm font-medium transition-colors duration-120 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-text-secondary"
+          className="w-6 h-6 flex items-center justify-center rounded-control bg-bg-hover text-text-secondary hover:text-text-primary text-sm font-medium transition-colors duration-120 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-text-secondary"
         >
           +
         </button>

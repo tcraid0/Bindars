@@ -67,8 +67,8 @@ function CommandPaletteComponent(props: CommandPaletteProps) {
       title="Search documents"
       initialFocusRef={inputRef}
       onDismiss={onClose}
-      backdropClassName="print-hide fixed inset-0 z-50 flex items-start justify-center bg-bg-primary/90"
-      className="command-palette-shell mt-[5vh] w-full max-w-[720px] mx-3 rounded-surface border border-border bg-bg-secondary shadow-2xl overflow-y-auto max-h-[90vh]"
+      backdropClassName="print-hide fixed inset-0 z-50 flex items-start justify-center"
+      className="command-palette-shell mt-[5vh] w-full max-w-[720px] mx-3 rounded-surface surface-raised overflow-y-auto max-h-[90vh]"
       renderHeader={(title) => (
         <div className="p-4 border-b border-border">
           <div className="flex items-baseline justify-between gap-3">
@@ -151,7 +151,7 @@ function CommandPaletteComponent(props: CommandPaletteProps) {
               aria-selected={index === selectedIndex}
               onMouseMove={event => pointerMoved(event) && index !== selectedIndex && onHoverIndex(index)}
               onClick={() => onOpenHit(hit)}
-              className={`cursor-pointer px-4 py-3 border-b border-border text-sm ${index === selectedIndex ? "bg-bg-tertiary" : ""}`}
+              className={`cursor-pointer px-4 py-3 border-b border-border text-sm ${index === selectedIndex ? "bg-bg-hover" : ""}`}
             >
               <strong className="break-words">
                 {label}

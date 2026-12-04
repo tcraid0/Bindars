@@ -62,7 +62,7 @@ function PresentationBarComponent({ currentSlide, totalSlides, onExit }: Present
 
   return (
     <div
-      className="mode-bar fixed bottom-3 left-1/2 -translate-x-1/2 z-[70] flex items-center gap-3 px-4 py-2 rounded-full bg-bg-secondary border border-border shadow-lg select-none"
+      className="mode-bar fixed bottom-3 left-1/2 -translate-x-1/2 z-[70] flex items-center gap-3 px-4 py-2 rounded-full surface-raised select-none"
       data-visible={visible}
       style={{
         transition: "opacity 200ms ease",
@@ -71,7 +71,7 @@ function PresentationBarComponent({ currentSlide, totalSlides, onExit }: Present
       <span className="text-sm text-text-muted tabular-nums" aria-live="polite">
         {currentSlide + 1} / {totalSlides}
       </span>
-      <div className="w-24 h-1 bg-bg-tertiary rounded-full overflow-hidden">
+      <div className="w-24 h-1 bg-bg-hover rounded-full overflow-hidden">
         <div
           className="h-full bg-accent rounded-full"
           style={{

@@ -99,7 +99,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={t.id}
             role={t.variant === "error" ? "alert" : undefined}
             aria-live={t.variant === "error" ? "assertive" : undefined}
-            className="pointer-events-auto flex items-center gap-2 bg-bg-secondary border border-border rounded-surface shadow-lg px-4 py-2.5 border-l-4"
+            className="pointer-events-auto flex items-center gap-2 surface-raised rounded-surface px-4 py-2.5 border-l-4"
             style={{
               borderLeftColor:
                 t.variant === "error"
