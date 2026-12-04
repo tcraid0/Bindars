@@ -53,7 +53,8 @@
 /* ── Theme tokens ── */
 
 :root {
-  --bg-primary: #FAFAF8;
+  /* The page: the sheet a document sits on. */
+  --bg-primary: #FCFCFA;
   --bg-secondary: #F5F4F2;
   --bg-tertiary: #EDECEB;
   --text-primary: #1C1917;
@@ -84,10 +85,32 @@
   --warning: #785108;
   /* The artist's navy, the back page in the symbol. */
   --wordmark: #0841B4;
+  /* The desk: toolbar, Sidebar, Contents and notes share it, darker than the page. */
+  --bg-desk: #EEEDEA;
+  /* Everything that floats: menus, popovers, dialogs, the Find bar. */
+  --bg-raised: #FFFFFF;
+  /* The current row or tab on the desk: mostly page, a little desk. */
+  --bg-selected: color-mix(in srgb, var(--bg-primary) 65%, var(--bg-desk));
+  /* Hover, and the resting fill of small controls: ink, so it shows on any surface. */
+  --bg-hover: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  /* A line that reads on the desk, the page and raised surfaces alike. */
+  --hairline: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  /* Shadows are tinted with the ink. The page has an edge; raised surfaces lift. */
+  --elevation-ink: 28 25 23;
+  --elevation-page:
+    0 0 0 1px rgb(var(--elevation-ink) / 0.06),
+    0 1px 2px rgb(var(--elevation-ink) / 0.04),
+    0 8px 24px -16px rgb(var(--elevation-ink) / 0.10);
+  --elevation-raised:
+    0 0 0 1px rgb(var(--elevation-ink) / 0.07),
+    0 2px 4px -1px rgb(var(--elevation-ink) / 0.06),
+    0 12px 28px -8px rgb(var(--elevation-ink) / 0.16);
+  /* Dims the window behind a dialog. */
+  --scrim: rgb(var(--elevation-ink) / 0.22);
 }
 
 [data-theme="sepia"] {
-  --bg-primary: #F3EACE;
+  --bg-primary: #F5ECD2;
   --bg-secondary: #EAE0C4;
   --bg-tertiary: #E0D6B8;
   --text-primary: #3C2F24;
@@ -117,10 +140,13 @@
   --danger: #942627;
   --warning: #6E4600;
   --wordmark: #0841B4;
+  --bg-desk: #E6DCBE;
+  --bg-raised: #FBF4DE;
+  --elevation-ink: 60 47 36;
 }
 
 [data-theme="dark"] {
-  --bg-primary: #17181A;
+  --bg-primary: #1A1B1E;
   --bg-secondary: #1F2022;
   --bg-tertiary: #27282B;
   --text-primary: #EAEBED;
@@ -145,17 +171,27 @@
   --syntax-attr: #6cb6ff;
   --syntax-variable: #f69d50;
   --syntax-deletion: #f47067;
-  --accent-text: #94C4FF;
+  /* Light enough for links inside yellow highlights on the page. */
+  --accent-text: #98C6FF;
   --accent-indicator: var(--accent);
   --on-accent: #FFFFFF;
   --danger: #FFA3A3;
   --warning: #F2CA83;
   /* Navy is about 2:1 here, so a pale tint of the symbol's front page (#56A3FE). */
   --wordmark: #C9DFFF;
+  --bg-desk: #111214;
+  --bg-raised: #26272B;
+  --bg-hover: rgb(255 255 255 / 0.06);
+  /* A shadow would vanish on a dark desk; the page has a faint light edge only. */
+  --elevation-page: 0 0 0 1px rgb(255 255 255 / 0.06);
+  --elevation-raised:
+    0 0 0 1px rgb(255 255 255 / 0.09),
+    0 12px 32px -8px rgb(0 0 0 / 0.55);
+  --scrim: rgb(0 0 0 / 0.48);
 }
 
 [data-theme="deep-dark"] {
-  --bg-primary: #0A0A0C;
+  --bg-primary: #0D0E11;
   --bg-secondary: #17181A;
   --bg-tertiary: #1F2022;
   --text-primary: #E4E5E8;
@@ -185,6 +221,14 @@
   --danger: #FFA3A3;
   --warning: #F2CA83;
   --wordmark: #C9DFFF;
+  --bg-desk: #050507;
+  --bg-raised: #1D1E21;
+  --bg-hover: rgb(255 255 255 / 0.06);
+  --elevation-page: 0 0 0 1px rgb(255 255 255 / 0.06);
+  --elevation-raised:
+    0 0 0 1px rgb(255 255 255 / 0.09),
+    0 12px 32px -8px rgb(0 0 0 / 0.7);
+  --scrim: rgb(0 0 0 / 0.58);
 }
 
 /* ── Tailwind theme mapping ── */
@@ -200,6 +244,9 @@
   --color-bg-primary: var(--bg-primary);
   --color-bg-secondary: var(--bg-secondary);
   --color-bg-tertiary: var(--bg-tertiary);
+  --color-bg-desk: var(--bg-desk);
+  --color-bg-hover: var(--bg-hover);
+  --color-hairline: var(--hairline);
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
@@ -214,6 +261,8 @@
   --color-border: var(--border);
   --color-code-bg: var(--code-bg);
 
+  --shadow-page: var(--elevation-page);
+
   --font-ui: "Outfit Variable", "Outfit", system-ui, sans-serif;
   --font-reading: "Newsreader Variable", "Newsreader", Georgia, serif;
   --font-reading-newsreader: "Newsreader Variable", "Newsreader", Georgia, serif;
@@ -224,6 +273,12 @@
   --font-reading-opendyslexic: "OpenDyslexic", system-ui, sans-serif;
   --paragraph-spacing: 1.25em;
   --font-mono: "Geist Mono", ui-monospace, "Cascadia Code", "Fira Code", monospace;
+}
+
+/* One raised surface for everything that floats over the desk or the page. */
+@utility surface-raised {
+  background-color: var(--bg-raised);
+  box-shadow: var(--elevation-raised);
 }
 
 /* ── Global styles ── */

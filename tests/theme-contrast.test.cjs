@@ -24,8 +24,30 @@ const themes = Object.fromEntries(['light', 'sepia', 'dark', 'deep-dark'].map(th
   const tokens = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[\da-f]{6});/gi)].map(m => [m[1], rgb(m[2])]));
   for (const [, name, reference] of block.matchAll(/--([\w-]+):\s*var\(--([\w-]+)\);/g)) tokens[name] = tokens[reference];
   const highlights = [...block.matchAll(/--highlight-(\w+):\s*([^;]+);/g)];
-  return [theme, { tokens, highlights }];
+  return [theme, { tokens, highlights, block }];
 }));
+
+// The desk, raised and selected surfaces. Light (:root) defines the shared
+// mixes; a theme block may override the hover tone with a translucent white.
+function chromeSurfaces(theme) {
+  const { tokens, block } = themes[theme];
+  const root = themes.light.block;
+  const selected = /--bg-selected:\s*color-mix\(in srgb, var\(--bg-primary\) ([\d.]+)%, var\(--bg-desk\)\);/.exec(root);
+  assert.ok(selected, 'the selected tone mixes the page into the desk');
+  const inkHover = /--bg-hover:\s*color-mix\(in srgb, var\(--text-primary\) ([\d.]+)%, transparent\);/.exec(root);
+  assert.ok(inkHover, 'the shared hover tone is ink over any surface');
+  const whiteHover = /--bg-hover:\s*rgb\(255 255 255 \/ ([\d.]+)\);/.exec(block);
+  const hover = base => whiteHover
+    ? mix([255, 255, 255], base, Number(whiteHover[1]))
+    : mix(tokens['text-primary'], base, Number(inkHover[1]) / 100);
+  return {
+    desk: tokens['bg-desk'],
+    raised: tokens['bg-raised'],
+    selected: mix(tokens['bg-primary'], tokens['bg-desk'], Number(selected[1]) / 100),
+    'hover on desk': hover(tokens['bg-desk']),
+    'hover on raised': hover(tokens['bg-raised']),
+  };
+}
 for (const [theme, { tokens, highlights }] of Object.entries(themes)) {
   test(`${theme}: text, code and filled labels meet 4.5:1, indicators meet 3:1`, () => {
     const backgrounds = ['bg-primary', 'bg-secondary', 'bg-tertiary', 'code-bg'].map(k => tokens[k]);
@@ -72,6 +94,25 @@ for (const [theme, { tokens, highlights }] of Object.entries(themes)) {
     assert.ok(ratio(tokens['text-primary'], nativeSelectionOverSearch) >= 4.5, 'native text selection over an editor search match');
   });
 }
+
+for (const theme of Object.keys(themes)) {
+  test(`${theme}: text on the desk, raised and selected surfaces meets 4.5:1, indicators 3:1`, () => {
+    const { tokens } = themes[theme];
+    for (const [surface, bg] of Object.entries(chromeSurfaces(theme))) {
+      assert.ok(bg && bg.length === 3, `${surface} is defined`);
+      for (const name of ['text-primary', 'text-secondary', 'text-muted', 'accent-text']) {
+        assert.ok(ratio(tokens[name], bg) >= 4.5, `${name} on ${surface}: ${ratio(tokens[name], bg)}`);
+      }
+      assert.ok(ratio(tokens['accent-indicator'], bg) >= 3, `focus indicator on ${surface}: ${ratio(tokens['accent-indicator'], bg)}`);
+    }
+  });
+}
+
+test('the page is lighter than the desk in every theme', () => {
+  for (const [theme, { tokens }] of Object.entries(themes)) {
+    assert.ok(luminance(tokens['bg-primary']) > luminance(tokens['bg-desk']), theme);
+  }
+});
 
 // Runs index.html's pre-paint script against a minimal document. Without `win`
 // it has no window at all, like the most restricted environment.

@@ -19,10 +19,10 @@ const SPACING_OPTIONS: { value: ParagraphSpacing; label: string }[] = [
 ];
 
 const THEME_SWATCHES: { value: Theme; label: string; bg: string }[] = [
-  { value: "light",     label: "Light",    bg: "#FAFAF8" },
-  { value: "sepia",     label: "Sepia",    bg: "#F3EACE" },
-  { value: "dark",      label: "Dark",     bg: "#17181A" },
-  { value: "deep-dark", label: "Midnight", bg: "#0A0A0C" },
+  { value: "light",     label: "Light",    bg: "#FCFCFA" },
+  { value: "sepia",     label: "Sepia",    bg: "#F5ECD2" },
+  { value: "dark",      label: "Dark",     bg: "#1A1B1E" },
+  { value: "deep-dark", label: "Midnight", bg: "#0D0E11" },
 ];
 
 interface ReaderControlsProps {

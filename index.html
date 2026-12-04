@@ -8,10 +8,10 @@
         var themes = ["light", "sepia", "dark", "deep-dark"];
         var theme = "light";
         var colors = {
-          light:       { bg: "#FAFAF8", text: "#665F5B", indicator: "#2475CD" },
-          sepia:       { bg: "#F3EACE", text: "#65584A", indicator: "#644327" },
-          dark:        { bg: "#17181A", text: "#A0A2A6", indicator: "#56A3FE" },
-          "deep-dark": { bg: "#0A0A0C", text: "#95979B", indicator: "#56A3FE" }
+          light:       { bg: "#FCFCFA", text: "#665F5B", indicator: "#2475CD" },
+          sepia:       { bg: "#F5ECD2", text: "#65584A", indicator: "#644327" },
+          dark:        { bg: "#1A1B1E", text: "#A0A2A6", indicator: "#56A3FE" },
+          "deep-dark": { bg: "#0D0E11", text: "#95979B", indicator: "#56A3FE" }
         };
 
         try {
@@ -78,7 +78,7 @@
         position: fixed;
         inset: 0;
         z-index: 99999;
-        background: var(--ls-bg, #FAFAF8);
+        background: var(--ls-bg, #FCFCFA);
         transition: opacity 200ms ease-out;
       }
       body > #loading-screen.fade-out { opacity: 0; }
