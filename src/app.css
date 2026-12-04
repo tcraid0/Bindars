@@ -96,17 +96,16 @@
   /* A line that reads on the desk, the page and raised surfaces alike. */
   --hairline: color-mix(in srgb, var(--text-primary) 9%, transparent);
   /* Shadows are tinted with the ink. The page has an edge; raised surfaces lift. */
-  --elevation-ink: 28 25 23;
   --elevation-page:
-    0 0 0 1px rgb(var(--elevation-ink) / 0.06),
-    0 1px 2px rgb(var(--elevation-ink) / 0.04),
-    0 8px 24px -16px rgb(var(--elevation-ink) / 0.10);
+    0 0 0 1px color-mix(in srgb, var(--text-primary) 6%, transparent),
+    0 1px 2px color-mix(in srgb, var(--text-primary) 4%, transparent),
+    0 8px 24px -16px color-mix(in srgb, var(--text-primary) 10%, transparent);
   --elevation-raised:
-    0 0 0 1px rgb(var(--elevation-ink) / 0.07),
-    0 2px 4px -1px rgb(var(--elevation-ink) / 0.06),
-    0 12px 28px -8px rgb(var(--elevation-ink) / 0.16);
+    0 0 0 1px color-mix(in srgb, var(--text-primary) 7%, transparent),
+    0 2px 4px -1px color-mix(in srgb, var(--text-primary) 6%, transparent),
+    0 12px 28px -8px color-mix(in srgb, var(--text-primary) 16%, transparent);
   /* Dims the window behind a dialog. */
-  --scrim: rgb(var(--elevation-ink) / 0.22);
+  --scrim: color-mix(in srgb, var(--text-primary) 22%, transparent);
 }
 
 [data-theme="sepia"] {
@@ -142,7 +141,6 @@
   --wordmark: #0841B4;
   --bg-desk: #E6DCBE;
   --bg-raised: #FBF4DE;
-  --elevation-ink: 60 47 36;
 }
 
 [data-theme="dark"] {
