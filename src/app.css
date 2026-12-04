@@ -374,9 +374,10 @@ body {
 }
 
 .ui-chip-label {
-  font-size: 0.62rem;
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
   line-height: 1;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--text-muted);
 }
@@ -2066,6 +2067,11 @@ body[data-printing] .print-hide {
     text-decoration: underline !important;
   }
 
+  /* The toolbar is hidden on paper; keep the space it used to hold above the code. */
+  .code-block-wrapper {
+    padding-top: 0.5rem;
+  }
+
   /* Hide copy buttons, language labels */
   .code-block-wrapper button,
   .code-lang-chip {
@@ -2501,7 +2507,8 @@ body[data-printing] .print-hide {
    Transparent padding bridges the pointer's route into the details. */
 .recent-file-details {
   position: fixed;
-  z-index: 20;
+  /* Above the page's progress line. */
+  z-index: 30;
   width: 22rem;
   max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 16px);
@@ -2524,7 +2531,7 @@ body[data-printing] .print-hide {
   position: relative;
   isolation: isolate;
   /* The text stays where the old 3px current-row bar left it. */
-  padding-inline: 0.9375rem;
+  padding-left: 0.9375rem;
 }
 .document-sidebar .document-row::before {
   content: "";
