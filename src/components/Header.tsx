@@ -264,7 +264,7 @@ function HeaderComponent({
                 disabled={!canToggleEdit}
                 aria-label="Read mode"
                 aria-pressed={!isEditing}
-                className={`px-2 py-1 rounded text-xs transition-colors duration-120 disabled:opacity-30 disabled:pointer-events-none ${!isEditing ? "bg-bg-raised text-text-primary shadow-page" : "text-text-muted hover:text-text-primary"}`}
+                className={`px-2 py-1 rounded text-xs transition-colors duration-120 disabled:opacity-30 disabled:pointer-events-none ${!isEditing ? "surface-lifted text-text-primary" : "text-text-muted hover:text-text-primary"}`}
                 title={`Read mode (${formatShortcutLabel("toggleEditMode")})`}
               >Read</button>
               <button
@@ -273,7 +273,7 @@ function HeaderComponent({
                 disabled={!canToggleEdit}
                 aria-label="Edit mode"
                 aria-pressed={isEditing}
-                className={`px-2 py-1 rounded text-xs transition-colors duration-120 disabled:opacity-30 disabled:pointer-events-none ${isEditing ? "bg-bg-raised text-text-primary shadow-page" : "text-text-muted hover:text-text-primary"}`}
+                className={`px-2 py-1 rounded text-xs transition-colors duration-120 disabled:opacity-30 disabled:pointer-events-none ${isEditing ? "surface-lifted text-text-primary" : "text-text-muted hover:text-text-primary"}`}
                 title={`Edit mode (${formatShortcutLabel("toggleEditMode")})`}
               >Edit</button>
             </div>

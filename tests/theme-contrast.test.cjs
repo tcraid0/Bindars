@@ -27,26 +27,19 @@ const themes = Object.fromEntries(['light', 'sepia', 'dark', 'deep-dark'].map(th
   return [theme, { tokens, highlights, block }];
 }));
 
-// The desk, raised and selected surfaces. Light (:root) defines the shared
-// mixes; a dark theme overrides hover and selection with a translucent white.
+// The desk and raised surfaces, plain and hovered. Light (:root) defines the
+// shared ink hover; a dark theme overrides it with a translucent white.
 function chromeSurfaces(theme) {
   const { tokens, block } = themes[theme];
-  const root = themes.light.block;
-  const pageInDesk = /--bg-selected:\s*color-mix\(in srgb, var\(--bg-primary\) ([\d.]+)%, var\(--bg-desk\)\);/.exec(root);
-  assert.ok(pageInDesk, 'the selected tone mixes the page into the desk');
-  const inkHover = /--bg-hover:\s*color-mix\(in srgb, var\(--text-primary\) ([\d.]+)%, transparent\);/.exec(root);
+  const inkHover = /--bg-hover:\s*color-mix\(in srgb, var\(--text-primary\) ([\d.]+)%, transparent\);/.exec(themes.light.block);
   assert.ok(inkHover, 'the shared hover tone is ink over any surface');
-  const white = name => new RegExp(`--${name}:\\s*rgb\\(255 255 255 \\/ ([\\d.]+)\\);`).exec(block);
-  const lift = (match, base) => mix([255, 255, 255], base, Number(match[1]));
-  const whiteHover = white('bg-hover');
-  const whiteSelected = white('bg-selected');
-  const hover = base => whiteHover ? lift(whiteHover, base) : mix(tokens['text-primary'], base, Number(inkHover[1]) / 100);
+  const whiteHover = /--bg-hover:\s*rgb\(255 255 255 \/ ([\d.]+)\);/.exec(block);
+  const hover = base => whiteHover
+    ? mix([255, 255, 255], base, Number(whiteHover[1]))
+    : mix(tokens['text-primary'], base, Number(inkHover[1]) / 100);
   return {
     desk: tokens['bg-desk'],
     raised: tokens['bg-raised'],
-    selected: whiteSelected
-      ? lift(whiteSelected, tokens['bg-desk'])
-      : mix(tokens['bg-primary'], tokens['bg-desk'], Number(pageInDesk[1]) / 100),
     'hover on desk': hover(tokens['bg-desk']),
     'hover on raised': hover(tokens['bg-raised']),
   };
@@ -99,7 +92,7 @@ for (const [theme, { tokens, highlights }] of Object.entries(themes)) {
 }
 
 for (const theme of Object.keys(themes)) {
-  test(`${theme}: text on the desk, raised and selected surfaces meets 4.5:1, indicators 3:1`, () => {
+  test(`${theme}: text on the desk and raised surfaces meets 4.5:1, indicators 3:1`, () => {
     const { tokens } = themes[theme];
     for (const [surface, bg] of Object.entries(chromeSurfaces(theme))) {
       assert.ok(bg && bg.length === 3, `${surface} is defined`);
@@ -111,13 +104,13 @@ for (const theme of Object.keys(themes)) {
   });
 }
 
-// Its fill is the only sign of the current row and tab, so it has to show.
-test('the selected tone stands apart from the desk and from a hovered row in every theme', () => {
+// The current row and tab are drawn in the raised colour, so it has to show on the desk.
+test('the raised colour stands apart from the desk and from a hovered row in every theme', () => {
   for (const theme of Object.keys(themes)) {
     const surfaces = chromeSurfaces(theme);
     for (const other of ['desk', 'hover on desk']) {
-      const apart = ratio(surfaces.selected, surfaces[other]);
-      assert.ok(apart >= 1.08, `${theme}: selected against ${other}: ${apart}`);
+      const apart = ratio(surfaces.raised, surfaces[other]);
+      assert.ok(apart >= 1.08, `${theme}: raised against ${other}: ${apart}`);
     }
   }
 });
