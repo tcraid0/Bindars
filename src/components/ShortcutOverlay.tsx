@@ -28,7 +28,7 @@ function ShortcutOverlayComponent({ visible, onClose }: ShortcutOverlayProps) {
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="p-1 rounded-control hover:bg-bg-tertiary text-text-muted"
+            className="p-1 rounded-control hover:bg-bg-hover text-text-muted"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="6" x2="6" y2="18" />

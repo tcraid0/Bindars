@@ -24,12 +24,12 @@ export interface TableOfContentsProps {
 }
 
 const indentByLevel: Record<number, string> = {
-  1: "pl-4",
-  2: "pl-4",
-  3: "pl-8",
-  4: "pl-10",
-  5: "pl-12",
-  6: "pl-14",
+  1: "pl-3.5",
+  2: "pl-3.5",
+  3: "pl-7.5",
+  4: "pl-9.5",
+  5: "pl-11.5",
+  6: "pl-13.5",
 };
 
 const TOC_AUTO_SCROLL_PADDING_PX = 10;
@@ -66,12 +66,13 @@ const TOCItem = memo(function TOCItem({
         ref={isActive ? activeRef : null}
         aria-current={isActive ? "location" : undefined}
         onClick={() => onClick?.(heading.id)}
-        className={`w-full text-left px-4 py-1.5 pr-8 text-[13px] leading-snug transition-colors duration-200 hover:text-text-primary ${
-          indentByLevel[heading.level] || "pl-4"
+        // The list's left border is a rail; the current item marks it with a short accent segment.
+        className={`w-full -ml-px text-left py-1.5 pr-8 text-[13px] leading-snug rounded-r-control transition-colors duration-200 hover:text-text-primary ${
+          indentByLevel[heading.level] || "pl-3.5"
         } ${
           isActive
             ? "text-text-primary font-medium border-l-2 border-l-accent-indicator toc-active-item"
-            : "text-text-secondary border-l-2 border-l-transparent"
+            : "text-text-secondary border-l-2 border-l-transparent hover:bg-bg-hover"
         }`}
       >
         <span className="line-clamp-2">{heading.text}</span>
@@ -162,7 +163,7 @@ function TableOfContentsComponent({
     <nav
       ref={navRef}
       aria-label="Contents"
-      className="print-hide shrink-0 border-l border-border overflow-y-auto py-4"
+      className="print-hide shrink-0 overflow-y-auto py-4"
       data-reader-panel="toc"
       style={{ width: READER_PANEL_WIDTHS.toc, animation: "tocIn 250ms cubic-bezier(0.2, 0, 0, 1)" }}
     >
@@ -179,7 +180,7 @@ function TableOfContentsComponent({
                   type="button"
                   disabled={!scene.headingId}
                   onClick={() => onOpenScene?.(scene)}
-                  className="w-full text-left px-2 py-1 rounded-control text-xs text-text-secondary hover:bg-bg-tertiary hover:text-text-primary transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="w-full text-left px-2 py-1 rounded-control text-xs text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   {scene.headingId && sceneStatsByHeadingId[scene.headingId]?.parsed.intExt && (
                     <span className="inline-block mr-1.5 rounded-control border border-border px-1 py-0 text-[9px] font-medium uppercase tracking-wide text-text-muted">
@@ -214,7 +215,7 @@ function TableOfContentsComponent({
                     className={`w-full text-left px-2 py-1 rounded-control text-xs flex items-start gap-1 transition-colors ${
                       focusedCharacter === char.name
                         ? "bg-accent/15 text-accent-text font-medium"
-                        : "text-text-secondary hover:bg-bg-tertiary hover:text-text-primary"
+                        : "text-text-secondary hover:bg-bg-hover hover:text-text-primary"
                     }`}
                   >
                     <span className="min-w-0 flex-1">
@@ -238,7 +239,7 @@ function TableOfContentsComponent({
       {headings.length === 0 ? (
         <p className="px-4 text-sm text-text-muted">No headings</p>
       ) : (
-        <ul className="list-none m-0 p-0">
+        <ul className="list-none m-0 ml-4 mr-3 p-0 border-l border-hairline">
           {headings.map((heading) => (
             <TOCItem
               key={heading.id}

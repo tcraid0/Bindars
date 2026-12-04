@@ -202,7 +202,7 @@ function CommandPaletteComponent(props: CommandPaletteProps) {
           </p>
           {selected.passages.map((passage, index) => (
             <button
-              className="block text-left text-sm w-full p-2 hover:bg-bg-tertiary"
+              className="block text-left text-sm w-full p-2 hover:bg-bg-hover"
               key={index}
               onClick={() => onOpenHit({ ...selected, passage })}
             >

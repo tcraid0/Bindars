@@ -116,7 +116,7 @@ function ReaderControlsComponent({
           ref={closeRef}
           onClick={() => dismiss(true)}
           aria-label="Close reader settings"
-          className="p-1 rounded-control hover:bg-bg-tertiary text-text-muted"
+          className="p-1 rounded-control hover:bg-bg-hover text-text-muted"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="18" y1="6" x2="6" y2="18" />
@@ -220,7 +220,7 @@ function ReaderControlsComponent({
       <button
         type="button"
         onClick={onReset}
-        className="w-full mt-3 py-1.5 text-xs text-text-muted hover:text-text-primary hover:bg-bg-tertiary rounded-control transition-colors duration-120"
+        className="w-full mt-3 py-1.5 text-xs text-text-muted hover:text-text-primary hover:bg-bg-hover rounded-control transition-colors duration-120"
       >
         Reset to defaults
       </button>

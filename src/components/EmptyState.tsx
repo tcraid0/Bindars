@@ -7,7 +7,7 @@ import { toPathIdentityKey } from "../lib/paths";
 import { detectShortcutPlatform, formatShortcutLabel } from "../lib/shortcut-labels";
 
 const buttonBase = "inline-flex items-center justify-center gap-2 px-5 py-3 rounded-control font-medium text-sm transition-colors duration-120";
-const outline = " border border-border text-text-secondary hover:bg-bg-tertiary hover:text-text-primary";
+const outline = " border border-border text-text-secondary hover:bg-bg-hover hover:text-text-primary";
 const primaryButton = buttonBase + " bg-accent-fill text-on-accent hover:bg-accent-fill-hover shadow-sm";
 const secondaryButton = buttonBase + outline;
 // Home's actions stay quiet: the documents are what you came for.
@@ -199,7 +199,7 @@ function EmptyStateComponent({
       ].map(row => (
         <button key={row.title} ref={row.primary ? openRef : undefined} type="button" onClick={row.onClick} disabled={row.disabled}
           aria-label={`${row.title}, ${row.detail}`}
-          className="home-row flex items-center gap-3.5 w-full px-3 text-left hover:bg-bg-tertiary disabled:opacity-50 disabled:pointer-events-none transition-colors duration-120">
+          className="home-row flex items-center gap-3.5 w-full px-3 text-left hover:bg-bg-hover disabled:opacity-50 disabled:pointer-events-none transition-colors duration-120">
           <span className={`grid place-items-center size-9 shrink-0 rounded-surface ${row.primary ? "bg-accent/15 text-accent-text" : "bg-bg-tertiary text-text-secondary"}`}>
             {icon(row.path)}
           </span>
@@ -228,7 +228,7 @@ function EmptyStateComponent({
       <span>Bindars {appVersion}</span>
       {onCheckForUpdates && (
         <button type="button" onClick={onCheckForUpdates} aria-label="Check for Updates" title="Check for Updates"
-          className="grid place-items-center size-6 rounded-control hover:bg-bg-tertiary hover:text-text-primary transition-colors duration-120">
+          className="grid place-items-center size-6 rounded-control hover:bg-bg-hover hover:text-text-primary transition-colors duration-120">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d={UPDATE_ICON} />
           </svg>
