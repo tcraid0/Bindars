@@ -182,6 +182,8 @@
   --bg-desk: #111214;
   --bg-raised: #26272B;
   --bg-hover: rgb(255 255 255 / 0.06);
+  /* Page mixed into a near-black desk barely shows; lift with white, above hover. */
+  --bg-selected: rgb(255 255 255 / 0.10);
   /* A shadow would vanish on a dark desk; the page has a faint light edge only. */
   --elevation-page: 0 0 0 1px rgb(255 255 255 / 0.06);
   --elevation-raised:
@@ -224,6 +226,8 @@
   --bg-desk: #050507;
   --bg-raised: #1D1E21;
   --bg-hover: rgb(255 255 255 / 0.06);
+  /* Page mixed into a near-black desk barely shows; lift with white, above hover. */
+  --bg-selected: rgb(255 255 255 / 0.10);
   --elevation-page: 0 0 0 1px rgb(255 255 255 / 0.06);
   --elevation-raised:
     0 0 0 1px rgb(255 255 255 / 0.09),
@@ -2525,6 +2529,8 @@ body[data-printing] .print-hide {
 }
 .document-sidebar .document-row:is([aria-current], [data-current])::before {
   background: var(--bg-selected);
+  /* A fine rim, so the current row is marked by more than its tone. */
+  box-shadow: 0 0 0 1px var(--hairline);
 }
 .document-problem {
   padding: 0 0.9rem 0.75rem;
