@@ -256,7 +256,7 @@ function HeaderComponent({
               )}
             </div>
             {/* The buttons use rounded (4px): the group's corner less its 2px padding, so the corners nest.
-              A recessed track; the active half is a small piece of page lifted out of it. */}
+              A recessed track; the active half is a small raised piece. */}
             <div role="group" aria-label="Document mode" className="flex items-center shrink-0 rounded-control border border-transparent bg-bg-hover p-0.5">
               <button
                 type="button"
@@ -264,7 +264,7 @@ function HeaderComponent({
                 disabled={!canToggleEdit}
                 aria-label="Read mode"
                 aria-pressed={!isEditing}
-                className={`px-2 py-1 rounded text-xs transition-colors duration-120 disabled:opacity-30 disabled:pointer-events-none ${!isEditing ? "bg-bg-primary text-text-primary shadow-page" : "text-text-muted hover:text-text-primary"}`}
+                className={`px-2 py-1 rounded text-xs transition-colors duration-120 disabled:opacity-30 disabled:pointer-events-none ${!isEditing ? "bg-bg-raised text-text-primary shadow-page" : "text-text-muted hover:text-text-primary"}`}
                 title={`Read mode (${formatShortcutLabel("toggleEditMode")})`}
               >Read</button>
               <button
@@ -273,7 +273,7 @@ function HeaderComponent({
                 disabled={!canToggleEdit}
                 aria-label="Edit mode"
                 aria-pressed={isEditing}
-                className={`px-2 py-1 rounded text-xs transition-colors duration-120 disabled:opacity-30 disabled:pointer-events-none ${isEditing ? "bg-bg-primary text-text-primary shadow-page" : "text-text-muted hover:text-text-primary"}`}
+                className={`px-2 py-1 rounded text-xs transition-colors duration-120 disabled:opacity-30 disabled:pointer-events-none ${isEditing ? "bg-bg-raised text-text-primary shadow-page" : "text-text-muted hover:text-text-primary"}`}
                 title={`Edit mode (${formatShortcutLabel("toggleEditMode")})`}
               >Edit</button>
             </div>
