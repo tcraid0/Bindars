@@ -437,7 +437,8 @@ body {
 .reading-pane {
   --reader-scrollbar-width: 10px;
   --reader-panel-gutter: 48px;
-  --reader-free-space: max(0px, 100% - var(--reader-column-width, 100%) - var(--reader-scrollbar-width) - 2 * var(--reader-panel-gutter));
+  /* A card's side gaps come out of the gutters, so the column stays put when the page becomes a card. */
+  --reader-free-space: max(0px, 100% - var(--reader-column-width, 100%) - var(--reader-scrollbar-width) - 2 * var(--reader-panel-gutter) + 2 * var(--page-gap, 0px));
   --reader-lean-start: clamp(0px, var(--reader-panel-balance, 0px), var(--reader-free-space));
   --reader-lean-end: clamp(0px, calc(-1 * var(--reader-panel-balance, 0px)), var(--reader-free-space));
   --page-fade-depth: 20px;
@@ -452,8 +453,13 @@ body {
   width: var(--reader-scrollbar-width);
 }
 
-/* Scrolling text dissolves into the top edge of the page instead of being cut. */
 @media screen {
+  /* The page keeps its edge against the desk in every layout. */
+  .reader-column {
+    box-shadow: var(--elevation-page);
+  }
+
+  /* Scrolling text dissolves into the top edge of the page instead of being cut. */
   .reading-pane::before {
     content: "";
     position: absolute;
@@ -472,9 +478,9 @@ body {
    (flush). App.tsx sets data-side-panels from the panels actually shown. */
 @media screen and (min-width: 860px) {
   [data-side-panels="shown"] > .reader-column {
-    margin: 0 8px 8px;
+    --page-gap: 8px;
+    margin: 0 var(--page-gap) var(--page-gap);
     border-radius: var(--radius-surface);
-    box-shadow: var(--elevation-page);
     overflow: hidden;
   }
 }
