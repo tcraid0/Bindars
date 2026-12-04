@@ -408,7 +408,6 @@ body {
   background-image: none !important;
 }
 
-.reduced-effects .command-palette-backdrop,
 .reduced-effects .drop-zone-overlay {
   backdrop-filter: none !important;
 }
@@ -525,9 +524,10 @@ button:active:not(:disabled),
 
 /* ── Scrollbar styling ── */
 
+/* A 6px thumb inside a 10px lane: present, but quieter than the text. */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
@@ -535,12 +535,14 @@ button:active:not(:disabled),
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--text-muted);
-  border-radius: 4px;
+  background: color-mix(in srgb, var(--text-muted) 34%, transparent);
+  background-clip: content-box;
+  border: 2px solid transparent;
+  border-radius: 5px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--text-secondary);
+  background-color: color-mix(in srgb, var(--text-muted) 60%, transparent);
 }
 
 /* ── Markdown prose styles ── */
@@ -1016,7 +1018,7 @@ button:active:not(:disabled),
 
 /* ── Shortcut card editorial styling ── */
 
-.shortcut-card {
+[data-theme="sepia"] .shortcut-card {
   background-image: url("/noise-texture.png");
   background-repeat: repeat;
   background-size: 128px 128px;

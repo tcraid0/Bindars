@@ -232,8 +232,7 @@ export function DialogFrame({
       }}
       className={backdropClassName}
       style={{
-        background: "color-mix(in srgb, var(--bg-primary) 85%, transparent)",
-        backdropFilter: "blur(4px)",
+        background: "var(--scrim)",
         animation: "fadeIn 150ms ease",
         ...backdropStyle,
       }}
