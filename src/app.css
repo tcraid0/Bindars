@@ -942,6 +942,11 @@ button:active:not(:disabled),
   position: relative;
   padding-block: 0.75rem;
   border-radius: var(--radius-surface);
+  transition: background-color 120ms;
+}
+
+.empty-state .home-row:hover {
+  background: var(--bg-hover);
 }
 
 .home-row + .home-row::before {
