@@ -11,6 +11,7 @@ export type UpdateError =
   | { kind: "previous-app-kept"; path: string };
 
 export const AUTO_CHECK_KEY = "updates:auto-check";
+export const UPDATED_FROM_KEY = "updates:updated-from";
 export const ASKED_KEY = "updates:asked";
 export const ASKED_LOCAL_KEY = "bindars-updates-asked";
 export const LAUNCH_COUNT_KEY = "updates:launch-count";

@@ -34,9 +34,8 @@ import type { MarkdownEditorHandle } from "./components/MarkdownEditor";
 import { AnnotationExitDialog } from "./components/AnnotationExitDialog";
 import { useAnnotationExit } from "./hooks/useAnnotationExit";
 import { ConfirmDialog } from "./components/ConfirmDialog";
-import { UpdateDialog } from "./components/UpdateDialog";
-import { APP_VERSION } from "./lib/app-version";
 import { UpdateQuestion } from "./components/UpdateQuestion";
+import { APP_VERSION } from "./lib/app-version";
 import { HighlightToolbar } from "./components/HighlightToolbar";
 import { AnnotationsPanel } from "./components/AnnotationsPanel";
 import { documentTitle } from "./lib/document-title";
@@ -121,7 +120,8 @@ import type { DraftRetirement, FileRevision, HighlightColor, NavigationEntry, Sc
 import welcomeTemplate from "./assets/welcome.md?raw";
 
 type MenuAction = "new" | "open" | "search-documents" | "home" | "save" | "copy-document" | "print"
-  | "find" | "find-next" | "find-previous" | "show-shortcuts" | "toggle-sidebar" | "check-for-updates";
+  | "find" | "find-next" | "find-previous" | "show-shortcuts" | "toggle-sidebar" | "check-for-updates"
+  | "auto-check-updates";
 
 type EditExitPositionOutcome = "none" | "clean" | "saved" | "discarded";
 type SaveContinuationIntent = "stay-editing" | "continue";
@@ -1692,8 +1692,21 @@ function App() {
     () => guardActionRef.current({ kind: "quit-app", restartForUpdate: true }),
     [],
   );
-  const notifyUpdateError = useCallback((message: string) => toast(message, "error"), [toast]);
-  const updates = useUpdates({ requestRestartForUpdate, notifyError: notifyUpdateError });
+  const updates = useUpdates({ requestRestartForUpdate, notify: toast, currentVersion: APP_VERSION });
+  // The toolbar marker for an update: restart when it is ready, its progress
+  // while it downloads, another download or the download page when it failed.
+  const updatePill = updates.phase.kind === "ready" ? { label: "Restart to Update", busy: false }
+    : updates.phase.kind === "downloading"
+      ? {
+        label: updates.phase.percent === null ? "Downloading…" : `Downloading ${updates.phase.percent}%`,
+        busy: true,
+      }
+    : updates.phase.kind === "available" ? { label: "Update", busy: false }
+    : null;
+  const updatePillAction = updates.phase.kind === "ready" ? updates.restart
+    : updates.phase.kind === "available"
+      ? (updates.phase.installable ? updates.retryDownload : updates.openDownloadPage)
+    : undefined;
   const reportUpdateInstallFailureRef = useRef(updates.reportInstallFailure);
   reportUpdateInstallFailureRef.current = updates.reportInstallFailure;
 
@@ -2052,6 +2065,14 @@ function App() {
     if (appReady && !loading) setLaunchSettled(true);
   }, [appReady, loading]);
   const launchOpening = !launchSettled && loading;
+  // True exactly when <EmptyState> fills the page, so a menu check reports on
+  // Home's version line instead of a toast. Mirrors the render chain below.
+  const homeShowing = !(isDocumentOpen(content) && editing && editor.buffer !== null)
+    && preparedDocument?.status !== "too-complex"
+    && preparedDocument?.status !== "parse-failed"
+    && !(preparedDocument?.status === "ready" && preparedDocument.format === "fountain")
+    && !(isDocumentOpen(content) && preparedDocument?.status === "ready")
+    && !launchOpening;
 
   // Home replaces the document; the guard has already settled its edits.
   // Focus mode would hide the toolbar Home lives in.
@@ -2992,6 +3013,12 @@ function App() {
   });
 
   const dispatchMenuAction = (action: MenuAction) => {
+    // macOS has already toggled the checkmark, so this one is never ignored,
+    // not by the dialog gate below and not by the listener's either.
+    if (action === "auto-check-updates") {
+      updates.toggleAutoCheck();
+      return;
+    }
     if (printPhase !== null || isPrintInvoked() || documentTransitionInFlightRef.current
       || boundaryFlushInFlightRef.current || showConfirmDialogRef.current || showConflictDialogRef.current
       || loading || presentationMode) return;
@@ -3018,7 +3045,7 @@ function App() {
         break;
       case "show-shortcuts": setShortcutsVisible(true); break;
       case "toggle-sidebar": changeSidebarVisibility(!sidebarMenuVisible); break;
-      case "check-for-updates": updates.openDialog(); break;
+      case "check-for-updates": updates.checkNow(homeShowing ? "inline" : "toast"); break;
     }
   };
   const menuActionRef = useRef(dispatchMenuAction);
@@ -3026,8 +3053,15 @@ function App() {
   useEffect(() => {
     let active = true;
     const unsubscribe = listen<{ action: MenuAction }>("bindars://menu-action", event => {
+      if (!active) return;
+      // The macOS checkmark has already moved, so this action must never be
+      // ignored, even with a dialog open.
+      if (event.payload.action === "auto-check-updates") {
+        menuActionRef.current(event.payload.action);
+        return;
+      }
       // Keys keep their per-dialog rules; a menu click acts only when no dialog is open.
-      if (active && !getActiveDialog()) menuActionRef.current(event.payload.action);
+      if (!getActiveDialog()) menuActionRef.current(event.payload.action);
     }).catch(() => () => {});
     return () => {
       active = false;
@@ -3479,8 +3513,8 @@ function App() {
           onPresent={enterPresentation}
           canPresent={canPresent}
           fileType={fileType}
-          updateAvailable={updates.markerVisible}
-          onShowUpdate={updates.showUpdate}
+          updatePill={updatePill}
+          onUpdatePill={updatePillAction}
         />
       )}
 
@@ -3659,7 +3693,7 @@ function App() {
                   onOpenFragment={openMarkdownFragment}
                   onNavigateToFile={guardedNavigateToFile}
                 />
-              ) : launchOpening ? null : (
+              ) : homeShowing ? (
                 <EmptyState
                   onOpenFile={guardedOpenFile}
                   onNewFile={guardedNewFile}
@@ -3681,9 +3715,9 @@ function App() {
                   onRetry={retryDocumentOpen}
                   onDismiss={dismissRecentRecovery}
                   appVersion={APP_VERSION}
-                  onCheckForUpdates={updates.supported ? updates.openDialog : undefined}
+                  updates={updates.supported ? updates : undefined}
                 />
-              )}
+              ) : null}
             </main>
           </div>
         </div>
@@ -3843,18 +3877,6 @@ function App() {
       <UpdateQuestion
         visible={updates.askVisible && documentOpen && !editing && !focusMode && !presentationMode}
         onAnswer={updates.answerQuestion}
-      />
-      <UpdateDialog
-        visible={updates.dialogOpen}
-        phase={updates.phase}
-        problem={updates.problem}
-        autoCheck={updates.autoCheck}
-        currentVersion={APP_VERSION}
-        onClose={updates.closeDialog}
-        onCheck={updates.checkNow}
-        onInstall={updates.install}
-        onDownloadPage={updates.openDownloadPage}
-        onAutoCheckChange={updates.setAutoCheck}
       />
       <ConfirmDialog
         visible={showConfirmDialog}

@@ -1,0 +1,113 @@
+import { Fragment, memo, type ReactNode } from "react";
+import type { UpdatePhase, UpdateReport } from "../hooks/useUpdates";
+
+export interface UpdateLineUpdates {
+  supported: boolean;
+  phase: UpdatePhase;
+  problem: string | null;
+  justUpdated: string | null;
+  checkNow: (report: UpdateReport) => void;
+  restart: () => void;
+  retryDownload: () => void;
+  openDownloadPage: () => void;
+}
+
+interface UpdateLineProps {
+  /** The running version, shown before any check has answered. */
+  version: string;
+  /** Left out where Bindars cannot update itself. */
+  updates?: UpdateLineUpdates;
+  firstRun: boolean;
+}
+
+const UPDATE_ICON = "M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5";
+const LINK = "text-accent-text hover:underline rounded-control px-1";
+
+// A circle of arrow: look again for something newer.
+function checkButton(onClick: () => void) {
+  return (
+    <button type="button" onClick={onClick} aria-label="Check for Updates" title="Check for Updates"
+      className="grid place-items-center size-6 rounded-control hover:bg-bg-hover hover:text-text-primary transition-colors duration-120">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={UPDATE_ICON} />
+      </svg>
+    </button>
+  );
+}
+
+function linkButton(label: string, onClick: () => void) {
+  return <button type="button" onClick={onClick} className={LINK}>{label}</button>;
+}
+
+const dot = <span aria-hidden="true">·</span>;
+
+function lineText(updates: UpdateLineUpdates, version: string): ReactNode {
+  const { phase } = updates;
+  switch (phase.kind) {
+    case "idle":
+      return updates.problem
+        ? `Bindars ${version} · Couldn't check for updates.`
+        : `Bindars ${version}`;
+    case "checking":
+      return `Bindars ${version} · Checking…`;
+    case "up-to-date":
+      return (
+        <>
+          {`Bindars ${phase.current} · `}
+          <span aria-hidden="true">✓</span>
+          {" Up to date"}
+        </>
+      );
+    case "downloading":
+      return `Bindars ${phase.current} · Downloading ${phase.version}…`
+        + (phase.percent === null ? "" : ` ${phase.percent}%`);
+    case "ready":
+      return `Bindars ${phase.version} is ready`;
+    case "available":
+      return phase.installable
+        ? `Bindars ${phase.version} is available`
+        : `Bindars ${phase.version} is available · Move Bindars to Applications to update.`;
+  }
+}
+
+function UpdateLineComponent({ version, updates, firstRun }: UpdateLineProps) {
+  const lineClass = `flex items-center gap-1 text-xs text-text-muted ${firstRun ? "justify-center mt-2" : "mt-8 px-3"}`;
+  if (!updates || !updates.supported) {
+    return <div className={lineClass}><span>Bindars {version}</span></div>;
+  }
+  const { justUpdated, checkNow, restart, retryDownload, openDownloadPage } = updates;
+  const check = () => checkNow("inline");
+  // A finished update leads with its greeting until the next check begins.
+  const greeted = (updates.phase.kind === "idle" || updates.phase.kind === "up-to-date") && justUpdated !== null;
+  const text = greeted ? `Updated to Bindars ${justUpdated}` : lineText(updates, version);
+  const actions: ReactNode[] = [];
+  if (greeted) {
+    actions.push(linkButton("What’s New", openDownloadPage), checkButton(check));
+  } else {
+    switch (updates.phase.kind) {
+      case "idle":
+        actions.push(
+          updates.problem ? linkButton("Try Again", check) : checkButton(check),
+        );
+        break;
+      case "ready":
+        actions.push(linkButton("Restart to Update", restart), dot, linkButton("What’s New", openDownloadPage));
+        break;
+      case "available":
+        if (updates.phase.installable) {
+          actions.push(linkButton("Download Again", retryDownload), dot, linkButton("What’s New", openDownloadPage));
+        } else {
+          actions.push(linkButton("What’s New", openDownloadPage));
+        }
+        break;
+    }
+  }
+  return (
+    <div className={lineClass}>
+      <span role="status">{text}</span>
+      {actions.map((action, index) => <Fragment key={index}>{action}</Fragment>)}
+    </div>
+  );
+}
+
+export const UpdateLine = memo(UpdateLineComponent);

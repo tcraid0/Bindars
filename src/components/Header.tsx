@@ -58,8 +58,9 @@ interface HeaderProps {
   onPresent: () => void;
   canPresent: boolean;
   fileType: FileType;
-  updateAvailable?: boolean;
-  onShowUpdate?: () => void;
+  /** The update marker for the toolbar, or null for no pill. */
+  updatePill?: { label: string; busy: boolean } | null;
+  onUpdatePill?: () => void;
 }
 
 const themeLabels: Record<Theme, string> = {
@@ -113,8 +114,8 @@ function HeaderComponent({
   onPresent,
   canPresent,
   fileType,
-  updateAvailable,
-  onShowUpdate,
+  updatePill,
+  onUpdatePill,
 }: HeaderProps) {
   const { toast } = useToast();
   const isMac = detectShortcutPlatform() === "macos";
@@ -508,13 +509,20 @@ function HeaderComponent({
             </svg>
           )}
         </button>
-        {updateAvailable && (
+        {updatePill && (
           <button
             type="button"
-            onClick={onShowUpdate}
-            className="px-2 py-1 rounded-control text-xs font-medium text-text-primary border border-border hover:bg-bg-hover transition-colors duration-120"
+            onClick={onUpdatePill}
+            disabled={updatePill.busy}
+            aria-disabled={updatePill.busy || undefined}
+            title={updatePill.label === "Restart to Update" ? "Restart Bindars to finish updating" : undefined}
+            className={[
+              "px-2 py-1 rounded-control text-xs font-medium border border-border transition-colors duration-120",
+              updatePill.label === "Restart to Update" ? "text-accent-text" : "text-text-primary",
+              updatePill.busy ? "" : "hover:bg-bg-hover",
+            ].join(" ")}
           >
-            Update
+            {updatePill.label}
           </button>
         )}
         <button

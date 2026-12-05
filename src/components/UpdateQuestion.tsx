@@ -10,7 +10,7 @@ export function UpdateQuestion({ visible, onAnswer }: UpdateQuestionProps) {
   return (
     <div role="region" aria-label="Updates" className="print-hide fixed bottom-4 right-4 z-40 max-w-sm rounded-surface surface-raised p-4">
       <p className="text-sm font-semibold text-text-primary mb-1">Check for new versions automatically?</p>
-      <p className="text-sm text-text-secondary mb-3">About once a day, Bindars would look for a newer version. {UPDATE_PRIVACY_NOTE}</p>
+      <p className="text-sm text-text-secondary mb-3">About once a day, Bindars would look for a newer version. {UPDATE_PRIVACY_NOTE} You can change this later in the Bindars menu.</p>
       <div className="flex justify-end gap-2">
         <button type="button" onClick={() => onAnswer(false)} className="px-3 py-1.5 rounded-control text-sm text-text-secondary hover:bg-bg-hover transition-colors duration-120">No Thanks</button>
         <button type="button" onClick={() => onAnswer(true)} className="px-3 py-1.5 rounded-control text-sm text-text-primary border border-border hover:bg-bg-hover transition-colors duration-120">Turn On</button>
