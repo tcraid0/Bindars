@@ -27,16 +27,18 @@ const themes = Object.fromEntries(['light', 'sepia', 'dark', 'deep-dark'].map(th
   return [theme, { tokens, highlights, block }];
 }));
 
-// The desk and raised surfaces, plain and hovered. Light (:root) defines the
-// shared ink hover; a dark theme overrides it with a translucent white.
+// The desk and raised surfaces, plain and hovered. A theme's own hover tone
+// wins; Light's (:root) applies only where a theme declares none.
 function chromeSurfaces(theme) {
   const { tokens, block } = themes[theme];
-  const inkHover = /--bg-hover:\s*color-mix\(in srgb, var\(--text-primary\) ([\d.]+)%, transparent\);/.exec(themes.light.block);
-  assert.ok(inkHover, 'the shared hover tone is ink over any surface');
-  const whiteHover = /--bg-hover:\s*rgb\(255 255 255 \/ ([\d.]+)\);/.exec(block);
-  const hover = base => whiteHover
-    ? mix([255, 255, 255], base, Number(whiteHover[1]))
-    : mix(tokens['text-primary'], base, Number(inkHover[1]) / 100);
+  const declared = source => /--bg-hover:\s*([^;]+);/.exec(source)?.[1];
+  const tone = declared(block) ?? declared(themes.light.block);
+  const ink = /^color-mix\(in srgb, var\(--text-primary\) ([\d.]+)%, transparent\)$/.exec(tone);
+  const white = /^rgb\(255 255 255 \/ ([\d.]+)\)$/.exec(tone);
+  assert.ok(ink || white, `${theme}: unsupported hover tone: ${tone}`);
+  const hover = base => ink
+    ? mix(tokens['text-primary'], base, Number(ink[1]) / 100)
+    : mix([255, 255, 255], base, Number(white[1]));
   return {
     desk: tokens['bg-desk'],
     raised: tokens['bg-raised'],
