@@ -71,9 +71,9 @@ function SearchBarComponent({
         className="w-[200px] min-w-16 flex-1 bg-transparent text-sm font-ui text-text-primary placeholder-text-muted"
       />
 
-      {/* In a narrow page the input takes the room that is left, down to a usable width; only then is a long status cut short. */}
+      {/* In a narrow page the input takes the room that is left, down to a usable width; only then does a long status wrap. */}
       {query.trim() && (
-        <span className="min-w-0 truncate text-xs font-mono text-text-muted" aria-live="polite">
+        <span className="min-w-0 text-xs font-mono text-text-muted" aria-live="polite">
           {limited
             ? (matchCount > 0 ? `${currentIndex + 1} of ${matchCount} shown · Refine search` : "Results limited · Refine search")
             : matchCount > 0 ? `${currentIndex + 1} of ${matchCount}` : "No results"}
