@@ -1091,8 +1091,9 @@ mark.search-highlight-active {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
+/* Softer on a dark page; it still has to show on a blue highlight, which lightens with the page. */
 :root:is([data-theme="dark"], [data-theme="deep-dark"]) mark.search-highlight {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 85%, var(--bg-primary));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 90%, var(--bg-primary));
 }
 
 mark.search-highlight-active,

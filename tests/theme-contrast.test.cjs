@@ -115,6 +115,25 @@ test('the raised colour stands apart from the desk and from a hovered row in eve
   }
 });
 
+// The ring and the blue highlight are both mixed with the page, so a new page colour moves them.
+// WebKit checks the rendered ring in CI; this catches the palette before it gets there.
+test('the search ring meets 3:1 on the page and on a blue highlight', () => {
+  const ringRule = selector => new RegExp(`${selector} mark\\.search-highlight \\{[^}]*box-shadow: inset 0 0 0 1px ([^;]+);`).exec(css);
+  const plain = ringRule(':root:not\\(\\[data-theme="sepia"\\]\\)');
+  assert.equal(plain && plain[1], 'var(--accent)', 'the ring is the accent');
+  const softened = ringRule(':root:is\\(\\[data-theme="dark"\\], \\[data-theme="deep-dark"\\]\\)');
+  const share = softened && /^color-mix\(in srgb, var\(--accent\) ([\d.]+)%, var\(--bg-primary\)\)$/.exec(softened[1]);
+  assert.ok(share, 'the dark themes mix the ring from the accent and the page');
+  for (const theme of ['light', 'dark', 'deep-dark']) {
+    const { tokens, highlights } = themes[theme];
+    const ring = theme === 'light' ? tokens.accent : mix(tokens.accent, tokens['bg-primary'], Number(share[1]) / 100);
+    const blue = paintHighlight(highlights.find(match => match[1] === 'blue')[2], tokens['bg-primary'], tokens);
+    for (const [name, bg] of [['the page', tokens['bg-primary']], ['a blue highlight', blue]]) {
+      assert.ok(ratio(ring, bg) >= 3, `${theme}: search ring on ${name}: ${ratio(ring, bg)}`);
+    }
+  }
+});
+
 test('the page is lighter than the desk in every theme', () => {
   for (const [theme, { tokens }] of Object.entries(themes)) {
     assert.ok(luminance(tokens['bg-primary']) > luminance(tokens['bg-desk']), theme);
