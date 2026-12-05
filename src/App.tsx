@@ -3600,7 +3600,7 @@ function App() {
               )}
 
               {fileWatcher.unavailable && (
-                <div role="status" className="max-w-[65ch] mx-auto px-6 py-3 text-sm text-text-secondary">
+                <div role="status" className="max-w-[65ch] mx-auto px-6 pt-6 pb-3 text-sm text-text-secondary">
                   Automatic file watching is unavailable. Bindars checks for changes when you return to this window.{" "}
                   <button type="button" className="underline" onClick={fileWatcher.retry}>Retry file watching</button>
                 </div>
