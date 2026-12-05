@@ -151,7 +151,7 @@ function CommandPaletteComponent(props: CommandPaletteProps) {
               aria-selected={index === selectedIndex}
               onMouseMove={event => pointerMoved(event) && index !== selectedIndex && onHoverIndex(index)}
               onClick={() => onOpenHit(hit)}
-              className={`cursor-pointer px-4 py-3 border-b border-border text-sm ${index === selectedIndex ? "bg-bg-hover" : ""}`}
+              className="relative cursor-pointer px-4 py-3 border-b border-border text-sm aria-selected:bg-bg-hover before:absolute before:inset-y-0 before:left-0 before:border-l-accent-indicator aria-selected:before:border-l-2"
             >
               <strong className="break-words">
                 {label}
