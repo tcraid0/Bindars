@@ -65,7 +65,9 @@ test("the outer reader layout uses the same column width as the rendered text", 
     { ...DEFAULT_READER_SETTINGS, fontSize: 24, contentWidth: 80 },
     { ...DEFAULT_READER_SETTINGS, fontSize: 18, contentWidth: 62.5 },
   ]) {
-    const { maxWidth } = resolveReaderSurfaceStyle(settings);
-    assert.equal(readerColumnWidthPx(settings), parseFloat(maxWidth) * settings.fontSize);
+    // The column's width is the first term; a card's side gaps come off it in CSS.
+    const column = /^calc\(([\d.]+)em - 2 \* var\(--page-gap, 0px\)\)$/.exec(resolveReaderSurfaceStyle(settings).maxWidth);
+    assert.ok(column, 'the column width is an em length less a card\'s gaps');
+    assert.equal(readerColumnWidthPx(settings), Number(column[1]) * settings.fontSize);
   }
 });

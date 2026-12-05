@@ -60,12 +60,13 @@ test("MarkdownEditor applies reader typography without replacing its live editin
     const view = findEditorView(host);
     const shell = host.firstElementChild;
 
-    assert.equal(shell.style.maxWidth, "36.855em");
+    assert.equal(shell.style.maxWidth, "calc(36.855em - 2 * var(--page-gap, 0px))");
     assert.equal(shell.style.fontSize, "18px");
     assert.equal(shell.style.lineHeight, "1.6");
     assert.equal(shell.style.fontFamily, "var(--font-reading-newsreader)");
     assert.equal(shell.style.margin, "0px auto");
-    assert.equal(shell.style.padding, "48px 24px 80px");
+    assert.equal(shell.style.paddingBlock, "48px 80px");
+    assert.equal(shell.style.paddingInline, "calc(24px - var(--page-gap, 0px))");
 
     replaceEditorDocument(view, "Draft changed");
     view.dispatch({ selection: { anchor: 5 } });
@@ -79,7 +80,7 @@ test("MarkdownEditor applies reader typography without replacing its live editin
     assert.equal(view.contentDOM.getAttribute("contenteditable"), "true");
     assert.match(host.textContent, /Disk full/);
 
-    assert.equal(shell.style.maxWidth, "45.36em");
+    assert.equal(shell.style.maxWidth, "calc(45.36em - 2 * var(--page-gap, 0px))");
     assert.equal(shell.style.fontSize, "24px");
     assert.equal(shell.style.lineHeight, "2");
     assert.equal(shell.style.fontFamily, "var(--font-reading-opendyslexic)");

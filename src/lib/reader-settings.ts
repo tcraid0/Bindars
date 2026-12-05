@@ -19,7 +19,7 @@ export const READER_SETTINGS_LIMITS = {
 
 type ReaderSurfaceStyle = Pick<
   CSSProperties,
-  "maxWidth" | "fontSize" | "lineHeight" | "fontFamily" | "margin" | "padding"
+  "maxWidth" | "fontSize" | "lineHeight" | "fontFamily" | "margin" | "paddingBlock" | "paddingInline"
 >;
 
 export const VALID_FONTS: readonly FontFamily[] = [
@@ -121,16 +121,21 @@ export function readerColumnWidthPx(settings: Pick<ReaderSettings, "contentWidth
   return columnWidthEm(settings.contentWidth) * settings.fontSize;
 }
 
+// A card's side gap (app.css sets --page-gap) comes out of the page's own side
+// padding, so the text sits exactly where a flush page puts it.
+const CARD_GAP = "var(--page-gap, 0px)";
+
 export function resolveReaderSurfaceStyle(
   settings: Pick<ReaderSettings, "contentWidth" | "fontSize" | "lineHeight" | "fontFamily">,
 ): ReaderSurfaceStyle {
   return {
-    maxWidth: `${columnWidthEm(settings.contentWidth)}em`,
+    maxWidth: `calc(${columnWidthEm(settings.contentWidth)}em - 2 * ${CARD_GAP})`,
     fontSize: `${settings.fontSize}px`,
     lineHeight: settings.lineHeight,
     fontFamily: resolveFontCss(settings.fontFamily),
     margin: "0 auto",
-    padding: "48px 24px 80px",
+    paddingBlock: "48px 80px",
+    paddingInline: `calc(24px - ${CARD_GAP})`,
   };
 }
 

@@ -433,7 +433,8 @@ body {
 .reading-pane {
   --reader-scrollbar-width: 10px;
   --reader-panel-gutter: 48px;
-  /* A card's side gaps come out of the gutters, so the column stays put when the page becomes a card. */
+  /* A card's page is narrower by its two gaps, and so is its text column (reader-settings.ts):
+     the free space, and with it the lean, stay as on a flush page. */
   --reader-free-space: max(0px, 100% - var(--reader-column-width, 100%) - var(--reader-scrollbar-width) - 2 * var(--reader-panel-gutter) + 2 * var(--page-gap, 0px));
   --reader-lean-start: clamp(0px, var(--reader-panel-balance, 0px), var(--reader-free-space));
   --reader-lean-end: clamp(0px, calc(-1 * var(--reader-panel-balance, 0px)), var(--reader-free-space));
