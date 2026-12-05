@@ -67,7 +67,7 @@ const TOCItem = memo(function TOCItem({
         aria-current={isActive ? "location" : undefined}
         onClick={() => onClick?.(heading.id)}
         // The list's left border is a rail; the current item marks it with a short accent segment.
-        className={`w-full -ml-px text-left py-1.5 pr-8 text-[13px] leading-snug rounded-r-control transition-colors duration-200 hover:text-text-primary ${
+        className={`w-full -ml-px text-left py-1.5 pr-2 text-[13px] leading-snug rounded-r-control transition-colors duration-200 hover:text-text-primary ${
           indentByLevel[heading.level] || "pl-3.5"
         } ${
           isActive
@@ -239,7 +239,7 @@ function TableOfContentsComponent({
       {headings.length === 0 ? (
         <p className="px-4 text-sm text-text-muted">No headings</p>
       ) : (
-        <ul className="list-none m-0 ml-4 mr-3 p-0 border-l border-hairline">
+        <ul className="list-none m-0 ml-4 mr-2 p-0 border-l border-hairline">
           {headings.map((heading) => (
             <TOCItem
               key={heading.id}
