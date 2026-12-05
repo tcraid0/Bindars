@@ -4,7 +4,8 @@
 Loads the built frontend (dist/) in real WebKit2GTK 4.1 -- the same engine the
 Linux AppImage uses -- with the production CSP applied the way packaged Tauri
 v2 delivers it, then drives the real UI: new file, insert headings, click the
-Styled/Plain toggle, and assert computed styles change.
+Styled/Plain toggle, and assert computed styles change. Last, it checks that
+the page keeps its text in place when it is shown as a card.
 
 Why this exists: Tauri stamps a nonce onto every inline <style> and appends
 'nonce-...' to style-src. Per the CSP spec a nonce makes 'unsafe-inline'
@@ -185,6 +186,7 @@ STEPS = [
 })()
 """),
     (1000, "restyled", DIAG_JS),
+    (300, "page-layout", (PROJECT_ROOT / "scripts/page-layout-probe.js").read_text()),
 ]
 
 
@@ -240,11 +242,12 @@ def run_browser(url: str) -> dict:
 
 def check(results: dict) -> list[str]:
     failures = []
-    theme = results.get("theme-styles") or {}
-    if not theme.get("checks") or "probe-error" in theme:
-        failures.append(f"theme styles: probe did not complete ({theme})")
-    else:
-        failures.extend(theme.get("failures", []))
+    for name in ("theme-styles", "page-layout"):
+        probe = results.get(name) or {}
+        if not probe.get("checks") or "probe-error" in probe:
+            failures.append(f"{name}: probe did not complete ({probe})")
+        else:
+            failures.extend(probe.get("failures", []))
     styled = results.get("styled") or {}
     plain = results.get("plain") or {}
     restyled = results.get("restyled") or {}
@@ -315,7 +318,10 @@ def main() -> int:
         for failure in failures:
             print(f"  - {failure}")
         return 1
-    print(f"PASS: {results['theme-styles']['checks']} theme checks; headings style, toggle round-trips, no style-src CSP violations")
+    print(
+        f"PASS: {results['theme-styles']['checks']} theme checks; headings style, toggle round-trips, "
+        f"no style-src CSP violations; {results['page-layout']['checks']} page layout checks"
+    )
     return 0
 
 
