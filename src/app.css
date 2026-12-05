@@ -2523,8 +2523,11 @@ body[data-printing] .print-hide {
   overflow-wrap: anywhere;
   color: var(--text-secondary);
 }
+/* The scrolling box above clips the card's shadow on three sides, so the card
+   carries an edge of its own. */
 .recent-file-details > div {
   padding: 0.625rem 0.75rem;
+  border: 1px solid var(--hairline);
   border-radius: var(--radius-surface);
   @apply surface-raised;
 }
