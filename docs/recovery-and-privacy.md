@@ -10,10 +10,12 @@ what older builds may have left behind.
 ## What Bindars sends
 
 Bindars has no account or telemetry. On Mac, Bindars contacts GitHub when you
-choose **Check for Updates…**, turn on automatic checks, or choose to install
-an update. Automatic checks are off by default. If you leave them off and
-never check for updates, Bindars sends nothing. GitHub sees your internet
-address. Bindars never sends your documents. On Linux, get updates from the
+check for updates or turn on automatic checks, which you can switch with
+**Bindars → Check for Updates Automatically**. When a check finds an update,
+Bindars downloads it from GitHub in the background and shows **Restart to
+Update** in the toolbar. Automatic checks are off by default. If you leave them
+off and never check for updates, Bindars sends nothing. GitHub sees your
+internet address. Bindars never sends your documents. On Linux, get updates from the
 [download page](https://github.com/tcraid0/Bindars/releases/latest).
 
 ## Autosave and the Drafts folder

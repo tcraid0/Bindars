@@ -39,13 +39,15 @@ update this way later. Back up your documents and [Bindars data](recovery-and-pr
 before upgrading.
 
 In a version with in-app updates, choose **Bindars → Check for Updates…** any
-time. If an update is ready, choose **Install and Restart**. If you're running
-Bindars from the DMG, move it to Applications to update from inside the app.
+time. When Bindars finds an update, it downloads it from GitHub in the
+background and shows **Restart to Update** in the toolbar; choosing it finishes
+the update. If you're running Bindars from the DMG, move it to Applications to
+update from inside the app.
 
 Automatic checks are off by default. On a later launch, Bindars asks once if
-you'd like it to check about once a day. You can change your answer in the
-Updates dialog. Checks and downloads contact only GitHub. Your documents are
-never sent.
+you'd like it to check about once a day. You can turn automatic checks on or
+off with **Bindars → Check for Updates Automatically**. Checks and downloads
+contact only GitHub. Your documents are never sent.
 
 ## Linux support
 

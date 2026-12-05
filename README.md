@@ -29,8 +29,10 @@ Open a Markdown document or Fountain screenplay, mark the passages you want to
 come back to, and leave yourself a note. Reading and highlighting leave the
 document unchanged; highlights, notes, and bookmarks are saved separately on
 your computer. There's no account or telemetry. On Mac, Bindars checks for
-updates only if you ask it to or turn on automatic checks. That contacts
-GitHub, which sees your internet address. Your documents are never sent.
+updates only if you ask it to or turn on automatic checks in the Bindars menu.
+When a check finds an update, Bindars downloads it in the background and shows
+**Restart to Update** in the toolbar. That contacts GitHub, which sees your
+internet address. Your documents are never sent.
 
 Supported files are `.md`, `.markdown`, and `.fountain`. Bindars doesn't import
 Word or PDF documents.
@@ -89,7 +91,8 @@ here too, so you can export your notes when you're ready to revise.
 open the DMG, and drag **Bindars** into **Applications**. Requires macOS 15 or
 later; Intel Macs aren't supported. The app is signed with Developer ID and
 notarized by Apple. From 1.8.0 on, choose
-**Bindars → Check for Updates…** any time. If you're on 1.7.x or earlier,
+**Bindars → Check for Updates…** any time; Bindars downloads what it finds and
+shows **Restart to Update** in the toolbar. If you're on 1.7.x or earlier,
 install the latest version from its DMG once.
 
 Tested interactively on macOS 26.6.2; macOS 15 signed-app GUI testing remains
