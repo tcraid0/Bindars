@@ -83,7 +83,7 @@ test("active heading updates stay inside reader navigation and preserve suppress
       1,
       "repeated active heading changes must not rerender the parent shell",
     );
-    assert.match(host.querySelector(".toc-active-item").textContent, /Second/);
+    assert.match(host.querySelector('[aria-current="location"]').textContent, /Second/);
 
     await act(async () => {
       main.dispatchEvent(new Event("scroll"));

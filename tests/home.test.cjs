@@ -735,7 +735,7 @@ for (const timing of ['before the scroll-save delay', 'after the scroll-save del
       assert.ok(button); return button;
     });
     await act(async () => click(second));
-    assert.equal(app.host().querySelector('.toc-active-item').textContent, 'Second');
+    assert.equal(app.host().querySelector('[aria-label="Contents"] [aria-current="location"]').textContent, 'Second');
     if (timing === 'after the scroll-save delay') await act(async () => new Promise(resolve => setTimeout(resolve, 1600)));
     if (leaveBeforeRestore) await app.open('/fixture/B.md');
     await act(async () => click([...sidebar.querySelectorAll('.recent-removal-notice button')].find(b => b.textContent === 'Add Back')));
@@ -770,7 +770,7 @@ for (const action of ['remove', 'Dismiss', 'Add Back']) {
     const current = () => app.settings['recent-files'].files.find(f => f.path === currentPath);
 
     await act(async () => click(second));
-    assert.equal(app.host().querySelector('.toc-active-item').textContent, 'Second');
+    assert.equal(app.host().querySelector('[aria-label="Contents"] [aria-current="location"]').textContent, 'Second');
     await act(async () => t.mock.timers.tick(1000));
     await act(async () => {
       if (action === 'remove') removeOther();
@@ -797,7 +797,7 @@ test('a different active heading replaces the pending section and its save deadl
   await act(async () => click(second));
   await act(async () => t.mock.timers.tick(1000));
   await act(async () => click(heading('A.md')));
-  assert.equal(app.host().querySelector('.toc-active-item').textContent, 'A.md');
+  assert.equal(app.host().querySelector('[aria-label="Contents"] [aria-current="location"]').textContent, 'A.md');
   await act(async () => t.mock.timers.tick(500));
   assert.deepEqual(current(), original, 'the old timer must not save the replacement heading early');
   await act(async () => t.mock.timers.tick(999));

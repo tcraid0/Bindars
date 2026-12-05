@@ -71,7 +71,7 @@ const TOCItem = memo(function TOCItem({
           indentByLevel[heading.level] || "pl-3.5"
         } ${
           isActive
-            ? "text-text-primary font-medium border-l-2 border-l-accent-indicator toc-active-item"
+            ? "text-text-primary font-medium border-l-2 border-l-accent-indicator"
             : "text-text-secondary border-l-2 border-l-transparent hover:bg-bg-hover"
         }`}
       >
