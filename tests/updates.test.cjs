@@ -214,6 +214,25 @@ test("a re-check that finds the ready update again keeps it ready without downlo
   ]);
 });
 
+test("checking again during a download reports it and leaves the download alone", async (t) => {
+  const download = deferred();
+  const mounted = await mountUpdates(t, {
+    ipc: { check_for_update: () => AVAILABLE, download_update: () => download.promise },
+  });
+  await act(async () => { mounted.api.checkNow("inline"); });
+  await settle();
+  assert.equal(mounted.api.phase.kind, "downloading");
+  await act(async () => { mounted.api.checkNow("inline"); });
+  await act(async () => { mounted.api.checkNow("toast"); });
+  await settle();
+  assert.equal(mounted.api.phase.kind, "downloading");
+  assert.equal(called(mounted, "check_for_update").length, 1);
+  assert.deepEqual(mounted.notifications, [[DOWNLOADING_TOAST, "info"]]);
+  await act(async () => { download.resolve(null); });
+  await settle();
+  assert.deepEqual(mounted.api.phase, READY);
+});
+
 test("a withdrawn update stops being offered", async (t) => {
   const answers = [AVAILABLE, { kind: "up-to-date", current: "1.6.4" }];
   const mounted = await mountUpdates(t, {
@@ -620,7 +639,7 @@ test("the toolbar has no update pill when nothing is offered", async (t) => {
 
 test("a ready update offers Restart to Update in the toolbar", async (t) => {
   let pressed = 0;
-  const view = renderHeader({ updatePill: { label: "Restart to Update", busy: false }, onUpdatePill: () => { pressed += 1; } });
+  const view = renderHeader({ updatePill: { label: "Restart to Update", busy: false, ready: true }, onUpdatePill: () => { pressed += 1; } });
   try {
     const pill = buttonWithLabelText(view.host, "Restart to Update");
     assert.equal(pill.getAttribute("title"), "Restart Bindars to finish updating");
@@ -634,7 +653,7 @@ test("a ready update offers Restart to Update in the toolbar", async (t) => {
 test("a downloading pill shows its progress and cannot be pressed", async (t) => {
   let pressed = 0;
   const view = renderHeader({
-    updatePill: { label: "Downloading 42%", busy: true },
+    updatePill: { label: "Downloading 42%", busy: true, ready: false },
     onUpdatePill: () => { pressed += 1; },
   });
   try {
@@ -649,7 +668,7 @@ test("a downloading pill shows its progress and cannot be pressed", async (t) =>
 
 test("an available update offers Update without the restart's emphasis", async (t) => {
   let pressed = 0;
-  const view = renderHeader({ updatePill: { label: "Update", busy: false }, onUpdatePill: () => { pressed += 1; } });
+  const view = renderHeader({ updatePill: { label: "Update", busy: false, ready: false }, onUpdatePill: () => { pressed += 1; } });
   try {
     const pill = buttonWithLabelText(view.host, "Update");
     assert.equal(pill.getAttribute("title"), null);

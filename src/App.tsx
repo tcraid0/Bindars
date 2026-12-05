@@ -1693,15 +1693,24 @@ function App() {
     [],
   );
   const updates = useUpdates({ requestRestartForUpdate, notify: toast, currentVersion: APP_VERSION });
+  // Home is memoized, so its version line gets a stable object.
+  const { supported: updatesSupported, phase: updatePhase, problem: updateProblem, justUpdated,
+    checkNow: checkForUpdatesNow, restart: restartForUpdate, retryDownload, openDownloadPage } = updates;
+  const updateLine = useMemo(() => updatesSupported ? {
+    supported: true, phase: updatePhase, problem: updateProblem, justUpdated,
+    checkNow: checkForUpdatesNow, restart: restartForUpdate, retryDownload, openDownloadPage,
+  } : undefined, [updatesSupported, updatePhase, updateProblem, justUpdated, checkForUpdatesNow, restartForUpdate,
+    retryDownload, openDownloadPage]);
   // The toolbar marker for an update: restart when it is ready, its progress
   // while it downloads, another download or the download page when it failed.
-  const updatePill = updates.phase.kind === "ready" ? { label: "Restart to Update", busy: false }
+  const updatePill = updates.phase.kind === "ready" ? { label: "Restart to Update", busy: false, ready: true }
     : updates.phase.kind === "downloading"
       ? {
         label: updates.phase.percent === null ? "Downloading…" : `Downloading ${updates.phase.percent}%`,
         busy: true,
+        ready: false,
       }
-    : updates.phase.kind === "available" ? { label: "Update", busy: false }
+    : updates.phase.kind === "available" ? { label: "Update", busy: false, ready: false }
     : null;
   const updatePillAction = updates.phase.kind === "ready" ? updates.restart
     : updates.phase.kind === "available"
@@ -3715,7 +3724,7 @@ function App() {
                   onRetry={retryDocumentOpen}
                   onDismiss={dismissRecentRecovery}
                   appVersion={APP_VERSION}
-                  updates={updates.supported ? updates : undefined}
+                  updates={updateLine}
                 />
               ) : null}
             </main>

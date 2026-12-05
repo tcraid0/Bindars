@@ -59,7 +59,7 @@ interface HeaderProps {
   canPresent: boolean;
   fileType: FileType;
   /** The update marker for the toolbar, or null for no pill. */
-  updatePill?: { label: string; busy: boolean } | null;
+  updatePill?: { label: string; busy: boolean; ready: boolean } | null;
   onUpdatePill?: () => void;
 }
 
@@ -515,10 +515,10 @@ function HeaderComponent({
             onClick={onUpdatePill}
             disabled={updatePill.busy}
             aria-disabled={updatePill.busy || undefined}
-            title={updatePill.label === "Restart to Update" ? "Restart Bindars to finish updating" : undefined}
+            title={updatePill.ready ? "Restart Bindars to finish updating" : undefined}
             className={[
               "px-2 py-1 rounded-control text-xs font-medium border border-border transition-colors duration-120",
-              updatePill.label === "Restart to Update" ? "text-accent-text" : "text-text-primary",
+              updatePill.ready ? "text-accent-text" : "text-text-primary",
               updatePill.busy ? "" : "hover:bg-bg-hover",
             ].join(" ")}
           >

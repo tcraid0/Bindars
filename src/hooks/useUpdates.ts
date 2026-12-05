@@ -44,6 +44,8 @@ const UP_TO_DATE_NOTICE_MS = 4000;
 const CHECK_PROBLEM = "Couldn't check for updates.";
 const CHECK_FAILED_TOAST = "Couldn't check for updates. Try again later.";
 const DOWNLOAD_FAILED_TOAST = "Couldn't download the update. Try again later.";
+const downloadingMessage = (version: string) =>
+  `Downloading Bindars ${version}. Restart to Update will appear in the toolbar when it’s ready.`;
 const RESTART_BUSY_MESSAGE = "Bindars is finishing another file action. Try again in a moment.";
 
 interface ProgressPayload {
@@ -200,8 +202,6 @@ export function useUpdates(args: UseUpdatesArgs) {
     };
   }, [macos, runAutomaticCheck]);
 
-  // A re-check that finds the update again, while its package is downloaded or
-  // ready, keeps that state instead of starting over.
   const handleCheckResult = useCallback((result: UpdateCheck, report: UpdateReport, previous: UpdatePhase) => {
     if (result.kind === "skipped") {
       setPhase(IDLE);
@@ -213,27 +213,16 @@ export function useUpdates(args: UseUpdatesArgs) {
       if (report === "toast") argsRef.current.notify(`Bindars ${result.current} is up to date.`, "info");
       return;
     }
-    if ((previous.kind === "ready" || previous.kind === "downloading") && previous.version === result.version) {
+    // Native code kept the package for the same version, so it stays ready.
+    if (previous.kind === "ready" && previous.version === result.version) {
       setPhase(previous);
       if (report === "toast") {
-        if (previous.kind === "ready") {
-          argsRef.current.notify(`Bindars ${previous.version} is ready. Choose Restart to Update in the toolbar.`, "info");
-        } else {
-          argsRef.current.notify(
-            `Downloading Bindars ${previous.version}. Restart to Update will appear in the toolbar when it’s ready.`,
-            "info",
-          );
-        }
+        argsRef.current.notify(`Bindars ${previous.version} is ready. Choose Restart to Update in the toolbar.`, "info");
       }
       return;
     }
     if (result.installable) {
-      if (report === "toast") {
-        argsRef.current.notify(
-          `Downloading Bindars ${result.version}. Restart to Update will appear in the toolbar when it’s ready.`,
-          "info",
-        );
-      }
+      if (report === "toast") argsRef.current.notify(downloadingMessage(result.version), "info");
       // The check itself was asked for, so a failed download is reported even
       // when its result shows on the Home line instead of a toast.
       startDownload(result.current, result.version, true);
@@ -250,8 +239,14 @@ export function useUpdates(args: UseUpdatesArgs) {
 
   const checkNow = useCallback((report: UpdateReport) => {
     if (!macos) return;
-    if (phaseRef.current.kind === "checking") return;
     const previous = phaseRef.current;
+    if (previous.kind === "checking") return;
+    // Native code answers "busy" while a download runs, so asking again would
+    // only hide the download. Say what is happening instead.
+    if (previous.kind === "downloading") {
+      if (report === "toast") argsRef.current.notify(downloadingMessage(previous.version), "info");
+      return;
+    }
     setProblem(null);
     setPhase({ kind: "checking" });
     void checkForUpdate(true)

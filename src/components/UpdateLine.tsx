@@ -82,7 +82,7 @@ function UpdateLineComponent({ version, updates, firstRun }: UpdateLineProps) {
   const text = greeted ? `Updated to Bindars ${justUpdated}` : lineText(updates, version);
   const actions: ReactNode[] = [];
   if (greeted) {
-    actions.push(linkButton("What’s New", openDownloadPage), checkButton(check));
+    actions.push(dot, linkButton("What’s New", openDownloadPage), checkButton(check));
   } else {
     switch (updates.phase.kind) {
       case "idle":
@@ -91,11 +91,11 @@ function UpdateLineComponent({ version, updates, firstRun }: UpdateLineProps) {
         );
         break;
       case "ready":
-        actions.push(linkButton("Restart to Update", restart), dot, linkButton("What’s New", openDownloadPage));
+        actions.push(dot, linkButton("Restart to Update", restart), dot, linkButton("What’s New", openDownloadPage));
         break;
       case "available":
         if (updates.phase.installable) {
-          actions.push(linkButton("Download Again", retryDownload), dot, linkButton("What’s New", openDownloadPage));
+          actions.push(dot, linkButton("Download Again", retryDownload), dot, linkButton("What’s New", openDownloadPage));
         } else {
           actions.push(linkButton("What’s New", openDownloadPage));
         }
