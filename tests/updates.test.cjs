@@ -186,17 +186,24 @@ test("a manual up-to-date answer says so as a toast", async (t) => {
 
 test("a manual up-to-date answer shows for a moment and then makes way", async (t) => {
   const mounted = await mountUpdates(t, { ipc: { check_for_update: () => ({ kind: "up-to-date", current: "1.6.4" }) } });
-  // The four-second notice is shortened only for this test; the automatic
-  // timers were scheduled before the patch and keep their real delays.
+  // The four-second notice is held here and fired by hand, so the test does
+  // not depend on how fast the machine is. Other timers keep running.
   const realSetTimeout = window.setTimeout;
-  window.setTimeout = (handler, timeout, ...rest) => realSetTimeout(handler, Math.min(timeout ?? 0, 5), ...rest);
+  const held = [];
+  window.setTimeout = (handler, timeout, ...rest) => {
+    if (timeout === 4000) {
+      held.push(handler);
+      return -1;
+    }
+    return realSetTimeout(handler, timeout, ...rest);
+  };
   t.after(() => { window.setTimeout = realSetTimeout; });
   await act(async () => { mounted.api.checkNow("inline"); });
   await settle();
   assert.deepEqual(mounted.api.phase, { kind: "up-to-date", current: "1.6.4" });
   assert.deepEqual(mounted.notifications, []);
-  await new Promise((resolve) => realSetTimeout(resolve, 30));
-  await settle();
+  assert.equal(held.length, 1);
+  await act(async () => { held[0](); });
   assert.deepEqual(mounted.api.phase, { kind: "idle" });
 });
 
