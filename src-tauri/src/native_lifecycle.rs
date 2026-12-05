@@ -460,7 +460,7 @@ fn is_predefined_quit_text(text: &str) -> bool {
 pub(crate) fn default_menu_with_guarded_quit(
     app: &tauri::AppHandle,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
+    use tauri::menu::{CheckMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 
     let menu = tauri::menu::Menu::default(app)?;
     let app_submenu = menu.items()?.into_iter().find_map(|item| match item {
@@ -508,6 +508,18 @@ pub(crate) fn default_menu_with_guarded_quit(
         None::<&str>,
     )?;
     app_submenu.insert(&check_updates_item, 1)?;
+
+    // The checkbox reflects the saved setting through the `bindars://auto-check`
+    // listener below; macOS toggles it itself when clicked.
+    let auto_check_item = CheckMenuItem::with_id(
+        app,
+        "auto-check-updates",
+        "Check for Updates Automatically",
+        true,
+        false,
+        None::<&str>,
+    )?;
+    app_submenu.insert(&auto_check_item, 2)?;
 
     menu.remove(&app_submenu)?;
     let action = |id, text| MenuItem::with_id(app, id, text, true, None::<&str>);
@@ -611,6 +623,14 @@ pub(crate) fn default_menu_with_guarded_quit(
             log::warn!("Failed to update the sidebar menu title: {error}");
         }
     });
+    app.listen("bindars://auto-check", move |event| {
+        let Ok(enabled) = serde_json::from_str::<bool>(event.payload()) else {
+            return;
+        };
+        if let Err(error) = auto_check_item.set_checked(enabled) {
+            log::warn!("Failed to update the automatic-check checkmark: {error}");
+        }
+    });
     Ok(menu)
 }
 
@@ -639,6 +659,17 @@ pub(crate) fn handle_macos_menu_event(app: &tauri::AppHandle, event: tauri::menu
     };
     if let Some(direction) = zoom {
         let _ = app.emit_to("main", "bindars://interface-zoom", direction);
+        return;
+    }
+    // The checkmark has already toggled natively, so this choice must reach the
+    // frontend even with a dialog open or the window hidden; it never reveals
+    // the window.
+    if event.id().as_ref() == "auto-check-updates" {
+        let _ = app.emit_to(
+            "main",
+            "bindars://menu-action",
+            serde_json::json!({ "action": "auto-check-updates" }),
+        );
         return;
     }
     if let Some(action) = menu_action(event.id().as_ref()) {

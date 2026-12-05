@@ -80,9 +80,17 @@ fn allowed_download_url(url: &str) -> bool {
     url.starts_with(DOWNLOAD_PREFIX)
 }
 
+/// True when a re-check found the same update that is already held, so the
+/// package downloaded for it stays valid. A different version, or no update
+/// at all, must drop the package for the version it replaced.
+#[cfg(any(target_os = "macos", test))]
+fn keep_package(previous_version: Option<&str>, found_version: &str) -> bool {
+    previous_version == Some(found_version)
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
-    use super::{allowed_download_url, automatic_check_due, installable_location};
+    use super::{allowed_download_url, automatic_check_due, installable_location, keep_package};
     use super::{UpdateCheck, UpdateError, AUTO_CHECK_KEY, LAST_CHECK_KEY};
     use tauri::Manager;
     use tauri_plugin_updater::UpdaterExt;
@@ -212,8 +220,18 @@ mod mac {
             .map(|executable| installable_location(&executable))
             .unwrap_or(false);
         let version = update.version.clone();
+        let keep = keep_package(
+            lock(&state.found)
+                .as_ref()
+                .map(|found| found.version.as_str()),
+            &version,
+        );
         *lock(&state.found) = Some(update);
-        *lock(&state.package) = None;
+        // A re-check that finds the same update again keeps the package that is
+        // already downloaded for it, so no second download is needed.
+        if !keep {
+            *lock(&state.package) = None;
+        }
         Ok(UpdateCheck::Available {
             current,
             version,
@@ -455,8 +473,15 @@ pub(crate) use mac::Updates;
 
 #[cfg(test)]
 mod tests {
-    use super::{allowed_download_url, automatic_check_due, installable_location};
+    use super::{allowed_download_url, automatic_check_due, installable_location, keep_package};
     use super::{UpdateCheck, UpdateError};
+
+    #[test]
+    fn a_recheck_of_the_same_update_keeps_the_downloaded_package() {
+        assert!(keep_package(Some("1.8.3"), "1.8.3"));
+        assert!(!keep_package(None, "1.8.3"));
+        assert!(!keep_package(Some("1.8.2"), "1.8.3"));
+    }
 
     #[test]
     fn automatic_check_requires_the_saved_setting_and_a_daily_interval() {
