@@ -93,7 +93,8 @@
   --bg-hover: color-mix(in srgb, var(--text-primary) 5%, transparent);
   /* A line that reads on the desk, the page and raised surfaces alike. */
   --hairline: color-mix(in srgb, var(--text-primary) 9%, transparent);
-  /* Shadows are tinted with the ink. The page has an edge; raised surfaces lift. */
+  /* Shadows are tinted with the ink. The page has an edge, shared by the small
+     pieces lifted off the desk (surface-lifted); raised surfaces lift. */
   --elevation-page:
     0 0 0 1px color-mix(in srgb, var(--text-primary) 6%, transparent),
     0 1px 2px color-mix(in srgb, var(--text-primary) 4%, transparent),
