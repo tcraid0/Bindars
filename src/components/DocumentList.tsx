@@ -3,7 +3,7 @@ import type { WorkspaceDocIndex } from "../types";
 import { PathDetails } from "./PathDetails";
 import { revealDocument, revealDocumentLabel } from "../lib/reveal-document";
 import { useToast } from "./ToastProvider";
-import { FileName } from "./FileName";
+import { SidebarDocumentName } from "./SidebarDocumentName";
 
 /** A draft's own label, when it says more than its file name. A blank draft's label is its file name. */
 function distinctDraftLabel(doc: WorkspaceDocIndex, drafts: boolean): string | null {
@@ -38,7 +38,7 @@ export function DocumentList({
               onClick={() => onOpen(doc.path)}
               className="document-open document-row"
             >
-              <strong>{distinctDraftLabel(doc, drafts) ?? <FileName name={doc.name} />}</strong>
+              <SidebarDocumentName name={doc.name} title={distinctDraftLabel(doc, drafts)} />
               {distinctDraftLabel(doc, drafts) && (
                 <span>{doc.name}</span>
               )}
