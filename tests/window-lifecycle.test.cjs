@@ -332,13 +332,16 @@ async function renderLifecycleApp({ platform = "mac", openName = null, content =
       await act(async () => {
         await emit("bindars://menu-action", { action: "check-for-updates" });
       });
-      const dialog = await waitFor(() => {
-        const candidate = Array.from(document.querySelectorAll('[role="dialog"]'))
-          .find((element) => /Install and Restart/.test(element.textContent));
-        assert.ok(candidate, "expected the Updates dialog to offer the install");
+      // The found update downloads on its own; the toolbar offers the restart
+      // once the package is ready.
+      const pill = await waitFor(() => {
+        const candidate = Array.from(host.querySelectorAll("button"))
+          .find((button) => button.textContent.trim() === "Restart to Update");
+        assert.ok(candidate, "expected the toolbar to offer Restart to Update");
         return candidate;
       });
-      clickButton(host, "Install and Restart", dialog);
+      clickButton(host, "Restart to Update", host);
+      return pill;
     },
     deferNextOpen(operation) { deferredOpen = operation; },
     deferNextWrite(operation) { deferredWrite = operation; },
@@ -968,14 +971,15 @@ test("a restart-for-update quit installs the update through the guard instead of
     await act(async () => {
       await emit("bindars://menu-action", { action: "check-for-updates" });
     });
-    const dialog = await waitFor(() => {
-      const candidate = document.querySelector('[role="dialog"]');
-      assert.ok(candidate, "expected the Updates dialog");
-      assert.match(candidate.textContent, /Install and Restart/);
-      return candidate;
+    // The found update downloads on its own; the toolbar offers the restart
+    // once the package is ready.
+    await waitFor(() => {
+      const pill = Array.from(rendered.host.querySelectorAll("button"))
+        .find((button) => button.textContent.trim() === "Restart to Update");
+      assert.ok(pill, "expected the toolbar to offer Restart to Update");
     });
 
-    clickButton(rendered.host, "Install and Restart", dialog);
+    clickButton(rendered.host, "Restart to Update", rendered.host);
 
     await waitFor(() => assert.ok(rendered.operationLog().includes("install-restart")));
     assert.ok(rendered.operationLog().includes("download-update"));
@@ -996,19 +1000,22 @@ test("a failed update install keeps Bindars running and says so", async () => {
     await act(async () => {
       await emit("bindars://menu-action", { action: "check-for-updates" });
     });
-    const dialog = await waitFor(() => {
-      const candidate = document.querySelector('[role="dialog"]');
-      assert.ok(candidate, "expected the Updates dialog");
-      assert.match(candidate.textContent, /Install and Restart/);
-      return candidate;
+    await waitFor(() => {
+      const pill = Array.from(rendered.host.querySelectorAll("button"))
+        .find((button) => button.textContent.trim() === "Restart to Update");
+      assert.ok(pill, "expected the toolbar to offer Restart to Update");
     });
-    clickButton(rendered.host, "Install and Restart", dialog);
+    clickButton(rendered.host, "Restart to Update", rendered.host);
 
     await waitFor(() => {
-      const reopened = document.querySelector('[role="dialog"]');
-      assert.ok(reopened, "expected the Updates dialog to reopen");
-      assert.match(reopened.textContent, /The update could not be completed\. Bindars has not restarted\./);
-      assert.match(reopened.textContent, /Install and Restart/, "the update stays available for another try");
+      assert.match(
+        rendered.host.textContent,
+        /The update could not be completed\. Bindars has not restarted\./,
+        "the failure is reported",
+      );
+      const pill = Array.from(rendered.host.querySelectorAll("button"))
+        .find((button) => button.textContent.trim() === "Restart to Update");
+      assert.ok(pill, "the update stays available for another try");
     });
     assert.ok(rendered.operationLog().includes("install-failed"));
     assert.ok(!rendered.operationLog().includes("install-restart"));

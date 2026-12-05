@@ -13,9 +13,14 @@ const {
   installFailureMessage,
 } = require("../.tmp/workspace-tests/src/lib/updates.js");
 const { useUpdates } = require("../.tmp/workspace-tests/src/hooks/useUpdates.js");
-const { UpdateDialog } = require("../.tmp/workspace-tests/src/components/UpdateDialog.js");
+const { UpdateLine } = require("../.tmp/workspace-tests/src/components/UpdateLine.js");
+const { Header } = require("../.tmp/workspace-tests/src/components/Header.js");
+const { renderComponent, click } = require("./_helpers/component-view.cjs");
+const { installDom } = require("./_helpers/dom.cjs");
 
 const AVAILABLE = { kind: "available", current: "1.6.4", version: "1.6.5", installable: true };
+const READY = { kind: "ready", current: "1.6.4", version: "1.6.5" };
+const DOWNLOADING_TOAST = "Downloading Bindars 1.6.5. Restart to Update will appear in the toolbar when it\u2019s ready.";
 
 function deferred() {
   let resolve;
@@ -30,7 +35,7 @@ const settle = () => act(async () => {
 });
 
 /** Mounts the hook on macOS with the given native answers. */
-async function mountUpdates(t, { ipc = {}, storeGet = async () => null, storeSet = async () => true } = {}) {
+async function mountUpdates(t, { ipc = {}, storeGet = async () => null, storeSet = async () => true, restartResult = "accepted" } = {}) {
   Object.defineProperty(navigator, "platform", { configurable: true, value: "MacIntel" });
   const saved = [];
   t.mock.method(store, "storeGet", storeGet);
@@ -44,6 +49,7 @@ async function mountUpdates(t, { ipc = {}, storeGet = async () => null, storeSet
     if (command === "plugin:event|listen") return 1;
     if (command === "plugin:event|unlisten") return null;
     commands.push([command, args]);
+    if (command === "plugin:event|emit") return null;
     if (command in ipc) return ipc[command](args);
     throw new Error(`Unexpected IPC command: ${command}`);
   });
@@ -51,11 +57,14 @@ async function mountUpdates(t, { ipc = {}, storeGet = async () => null, storeSet
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  const mounted = { api: null, restartRequests: 0, errors: [], saved, commands, unmounted: false };
+  const mounted = {
+    api: null, restartRequests: 0, notifications: [], saved, commands, unmounted: false,
+  };
   function Probe() {
     mounted.api = useUpdates({
-      requestRestartForUpdate: () => { mounted.restartRequests += 1; return "accepted"; },
-      notifyError: (message) => { mounted.errors.push(message); },
+      requestRestartForUpdate: () => { mounted.restartRequests += 1; return restartResult; },
+      notify: (message, variant) => { mounted.notifications.push([message, variant]); },
+      currentVersion: "1.6.4",
     });
     return React.createElement("div");
   }
@@ -72,6 +81,9 @@ async function mountUpdates(t, { ipc = {}, storeGet = async () => null, storeSet
 }
 
 const called = (mounted, command) => mounted.commands.filter(([name]) => name === command);
+const emitted = (mounted, event) => called(mounted, "plugin:event|emit")
+  .filter(([, args]) => args.event === event)
+  .map(([, args]) => args.payload);
 
 test("the one-time update question is asked from the second launch on and only while unchecked", () => {
   assert.equal(shouldAskAboutUpdates(null, false), false);
@@ -118,128 +130,178 @@ test("the update feature adds no network surface beyond the release endpoint", (
   assert.equal(tauriConf.plugins.updater.requireSignedVersion, true);
 });
 
-test("a manual check from the Updates dialog reports an available update", async (t) => {
-  const mounted = await mountUpdates(t, { ipc: { check_for_update: () => AVAILABLE } });
-  await act(async () => { mounted.api.openDialog(); });
+test("a manual check from the Home line finds an update, downloads it, and stays quiet", async (t) => {
+  const mounted = await mountUpdates(t, { ipc: { check_for_update: () => AVAILABLE, download_update: () => null } });
+  await act(async () => { mounted.api.checkNow("inline"); });
   await settle();
-  assert.deepEqual(mounted.api.phase, AVAILABLE);
-  assert.equal(mounted.api.dialogOpen, true);
-  assert.equal(mounted.api.markerVisible, true);
-  assert.deepEqual(called(mounted, "check_for_update"), [["check_for_update", { manual: true }]]);
+  assert.deepEqual(mounted.api.phase, READY);
+  assert.deepEqual(mounted.notifications, []);
+  assert.equal(mounted.restartRequests, 0, "a finished download never restarts by itself");
+  assert.equal(called(mounted, "download_update").length, 1);
 });
 
-test("Check for Updates… asks again even when an update was already found", async (t) => {
-  const NEWER = { ...AVAILABLE, version: "1.6.6" };
-  const answers = [AVAILABLE, NEWER, { kind: "up-to-date", current: "1.6.4" }];
-  const mounted = await mountUpdates(t, { ipc: { check_for_update: () => answers.shift() } });
-  await act(async () => { mounted.api.openDialog(); });
+test("a manual check from the menu announces the download as a toast", async (t) => {
+  const mounted = await mountUpdates(t, { ipc: { check_for_update: () => AVAILABLE, download_update: () => null } });
+  await act(async () => { mounted.api.checkNow("toast"); });
+  await settle();
+  assert.deepEqual(mounted.api.phase, READY);
+  assert.deepEqual(mounted.notifications, [[DOWNLOADING_TOAST, "info"]]);
+});
+
+test("an automatic check downloads an installable update quietly", async (t) => {
+  const mounted = await mountUpdates(t, { ipc: { check_for_update: () => AVAILABLE, download_update: () => null } });
+  await act(async () => { mounted.api.answerQuestion(true); });
+  await settle();
+  assert.deepEqual(mounted.api.phase, READY);
+  assert.equal(mounted.api.autoCheck, true);
+  assert.deepEqual(mounted.notifications, [], "an automatic flow never reports");
+});
+
+test("an automatic download that fails stays quiet and keeps the update available", async (t) => {
+  const mounted = await mountUpdates(t, {
+    ipc: { check_for_update: () => AVAILABLE, download_update: () => Promise.reject({ kind: "failed", detail: "x" }) },
+  });
+  t.mock.method(console, "warn", () => {});
+  await act(async () => { mounted.api.answerQuestion(true); });
   await settle();
   assert.deepEqual(mounted.api.phase, AVAILABLE);
+  assert.deepEqual(mounted.notifications, []);
+});
 
-  await act(async () => { mounted.api.closeDialog(); });
-  await act(async () => { mounted.api.openDialog(); });
+test("an automatic check that finds nothing changes nothing", async (t) => {
+  const mounted = await mountUpdates(t, { ipc: { check_for_update: () => ({ kind: "up-to-date", current: "1.6.4" }) } });
+  await act(async () => { mounted.api.answerQuestion(true); });
   await settle();
-  assert.deepEqual(mounted.api.phase, NEWER);
+  assert.deepEqual(mounted.api.phase, { kind: "idle" });
+  assert.deepEqual(mounted.notifications, []);
+});
 
-  // A withdrawn update stops being offered, and the toolbar marker goes away.
-  await act(async () => { mounted.api.openDialog(); });
+test("a manual up-to-date answer says so as a toast", async (t) => {
+  const mounted = await mountUpdates(t, { ipc: { check_for_update: () => ({ kind: "up-to-date", current: "1.6.4" }) } });
+  await act(async () => { mounted.api.checkNow("toast"); });
+  await settle();
+  assert.deepEqual(mounted.api.phase, { kind: "up-to-date", current: "1.6.4" });
+  assert.deepEqual(mounted.notifications, [["Bindars 1.6.4 is up to date.", "info"]]);
+});
+
+test("a manual up-to-date answer shows for a moment and then makes way", async (t) => {
+  const mounted = await mountUpdates(t, { ipc: { check_for_update: () => ({ kind: "up-to-date", current: "1.6.4" }) } });
+  // The four-second notice is shortened only for this test; the automatic
+  // timers were scheduled before the patch and keep their real delays.
+  const realSetTimeout = window.setTimeout;
+  window.setTimeout = (handler, timeout, ...rest) => realSetTimeout(handler, Math.min(timeout ?? 0, 5), ...rest);
+  t.after(() => { window.setTimeout = realSetTimeout; });
+  await act(async () => { mounted.api.checkNow("inline"); });
+  await settle();
+  assert.deepEqual(mounted.api.phase, { kind: "up-to-date", current: "1.6.4" });
+  assert.deepEqual(mounted.notifications, []);
+  await new Promise((resolve) => realSetTimeout(resolve, 30));
+  await settle();
+  assert.deepEqual(mounted.api.phase, { kind: "idle" });
+});
+
+test("a re-check that finds the ready update again keeps it ready without downloading twice", async (t) => {
+  const mounted = await mountUpdates(t, { ipc: { check_for_update: () => AVAILABLE, download_update: () => null } });
+  await act(async () => { mounted.api.checkNow("toast"); });
+  await settle();
+  await act(async () => { mounted.api.checkNow("toast"); });
+  await settle();
+  assert.deepEqual(mounted.api.phase, READY);
+  assert.equal(called(mounted, "download_update").length, 1);
+  assert.deepEqual(mounted.notifications, [
+    [DOWNLOADING_TOAST, "info"],
+    ["Bindars 1.6.5 is ready. Choose Restart to Update in the toolbar.", "info"],
+  ]);
+});
+
+test("a withdrawn update stops being offered", async (t) => {
+  const answers = [AVAILABLE, { kind: "up-to-date", current: "1.6.4" }];
+  const mounted = await mountUpdates(t, {
+    ipc: { check_for_update: () => answers.shift(), download_update: () => null },
+  });
+  await act(async () => { mounted.api.checkNow("inline"); });
+  await settle();
+  assert.deepEqual(mounted.api.phase, READY);
+  await act(async () => { mounted.api.checkNow("toast"); });
   await settle();
   assert.equal(mounted.api.phase.kind, "up-to-date");
-  assert.equal(mounted.api.markerVisible, false);
-  assert.equal(called(mounted, "check_for_update").length, 3);
+  assert.equal(called(mounted, "check_for_update").length, 2);
 });
 
-test("the toolbar Update button shows the update already found without checking again", async (t) => {
-  const mounted = await mountUpdates(t, { ipc: { check_for_update: () => AVAILABLE } });
-  await act(async () => { mounted.api.openDialog(); });
-  await settle();
-  await act(async () => { mounted.api.closeDialog(); });
-  await act(async () => { mounted.api.showUpdate(); });
-  await settle();
-  assert.equal(mounted.api.dialogOpen, true);
-  assert.deepEqual(mounted.api.phase, AVAILABLE);
-  assert.equal(called(mounted, "check_for_update").length, 1);
-});
-
-test("a failed check says so and leaves Check Again available", async (t) => {
-  const mounted = await mountUpdates(t, {
+test("a check that cannot run or fails says so, and a busy one stays silent", async (t) => {
+  const failed = await mountUpdates(t, {
     ipc: { check_for_update: () => { throw { kind: "failed", detail: "offline" }; } },
   });
   t.mock.method(console, "warn", () => {});
-  await act(async () => { mounted.api.openDialog(); });
+  await act(async () => { failed.api.checkNow("toast"); });
   await settle();
-  assert.equal(mounted.api.phase.kind, "idle");
-  assert.equal(mounted.api.problem, "Couldn't check for updates. Try again later.");
+  assert.equal(failed.api.phase.kind, "idle");
+  assert.equal(failed.api.problem, "Couldn't check for updates.");
+  assert.deepEqual(failed.notifications, [["Couldn't check for updates. Try again later.", "error"]]);
+
+  const inline = await mountUpdates(t, {
+    ipc: { check_for_update: () => { throw { kind: "failed", detail: "offline" }; } },
+  });
+  t.mock.method(console, "warn", () => {});
+  await act(async () => { inline.api.checkNow("inline"); });
+  await settle();
+  assert.equal(inline.api.problem, "Couldn't check for updates.");
+  assert.deepEqual(inline.notifications, [], "the Home line shows the failure without a toast");
+
+  const busy = await mountUpdates(t, {
+    ipc: { check_for_update: () => { throw { kind: "busy" }; } },
+  });
+  await act(async () => { busy.api.checkNow("toast"); });
+  await settle();
+  assert.equal(busy.api.problem, null);
+  assert.deepEqual(busy.notifications, []);
 });
 
-test("a download the user hid does not restart the app by itself", async (t) => {
+test("a download the user asked for again is reported when it fails, and succeeds on retry", async (t) => {
   let download = deferred();
   const mounted = await mountUpdates(t, {
     ipc: { check_for_update: () => AVAILABLE, download_update: () => download.promise },
   });
-  await act(async () => { mounted.api.openDialog(); });
-  await settle();
-  await act(async () => { mounted.api.install(); });
-  await settle();
-  assert.equal(mounted.api.phase.kind, "downloading");
-  assert.equal(mounted.api.markerVisible, true);
-
-  await act(async () => { mounted.api.closeDialog(); });
-  assert.equal(mounted.api.dialogOpen, false);
-  assert.equal(mounted.api.phase.kind, "downloading");
-
-  await act(async () => { download.resolve(null); });
-  await settle();
-  assert.deepEqual(mounted.api.phase, AVAILABLE);
-  assert.equal(mounted.restartRequests, 0);
-
-  // The toolbar marker reopens the dialog without checking again; pressing
-  // Install and Restart there hands over to the guard.
-  download = deferred();
-  await act(async () => { mounted.api.showUpdate(); });
-  assert.equal(called(mounted, "check_for_update").length, 1);
-  await act(async () => { mounted.api.install(); });
-  await settle();
-  await act(async () => { download.resolve(null); });
-  await settle();
-  assert.equal(mounted.restartRequests, 1);
-  assert.equal(mounted.api.dialogOpen, false);
-});
-
-test("a hidden download that fails reopens the dialog and keeps the update available", async (t) => {
-  const download = deferred();
-  const mounted = await mountUpdates(t, {
-    ipc: { check_for_update: () => AVAILABLE, download_update: () => download.promise },
-  });
   t.mock.method(console, "warn", () => {});
-  await act(async () => { mounted.api.openDialog(); });
+  await act(async () => { mounted.api.checkNow("inline"); });
   await settle();
-  await act(async () => { mounted.api.install(); });
-  await settle();
-  await act(async () => { mounted.api.closeDialog(); });
-
+  assert.equal(mounted.api.phase.kind, "downloading");
   await act(async () => { download.reject({ kind: "failed", detail: "connection lost" }); });
   await settle();
-  assert.equal(mounted.api.dialogOpen, true);
-  assert.equal(mounted.api.problem, "Couldn't download the update. Try again later.");
   assert.deepEqual(mounted.api.phase, AVAILABLE);
-  assert.equal(mounted.api.markerVisible, true);
+  assert.deepEqual(mounted.notifications, [["Couldn't download the update. Try again later.", "error"]]);
+
+  download = deferred();
+  await act(async () => { mounted.api.retryDownload(); });
+  await settle();
+  assert.equal(mounted.api.phase.kind, "downloading");
+  await act(async () => { download.resolve(null); });
+  await settle();
+  assert.deepEqual(mounted.api.phase, READY);
   assert.equal(mounted.restartRequests, 0);
 });
 
-test("two quick presses of Install and Restart start one download", async (t) => {
+test("two quick presses start one check and one download", async (t) => {
   const download = deferred();
   const mounted = await mountUpdates(t, {
     ipc: { check_for_update: () => AVAILABLE, download_update: () => download.promise },
   });
-  await act(async () => { mounted.api.openDialog(); });
-  await settle();
   await act(async () => {
-    mounted.api.install();
-    mounted.api.install();
+    mounted.api.checkNow("inline");
+    mounted.api.checkNow("inline");
   });
   await settle();
+  assert.equal(called(mounted, "check_for_update").length, 1);
   assert.equal(called(mounted, "download_update").length, 1);
+
+  await act(async () => { download.reject({ kind: "failed", detail: "x" }); });
+  await settle();
+  await act(async () => {
+    mounted.api.retryDownload();
+    mounted.api.retryDownload();
+  });
+  await settle();
+  assert.equal(called(mounted, "download_update").length, 2);
 });
 
 test("a download that finishes after the app view is gone asks for no restart", async (t) => {
@@ -247,9 +309,7 @@ test("a download that finishes after the app view is gone asks for no restart", 
   const mounted = await mountUpdates(t, {
     ipc: { check_for_update: () => AVAILABLE, download_update: () => download.promise },
   });
-  await act(async () => { mounted.api.openDialog(); });
-  await settle();
-  await act(async () => { mounted.api.install(); });
+  await act(async () => { mounted.api.checkNow("inline"); });
   await settle();
   await mounted.unmount();
   download.resolve(null);
@@ -258,27 +318,87 @@ test("a download that finishes after the app view is gone asks for no restart", 
   assert.equal(mounted.restartRequests, 0);
 });
 
-test("a choice that cannot be saved is undone, reported, and sends nothing", async (t) => {
+test("Restart to Update records where the update came from and hands over to the guard", async (t) => {
+  const mounted = await mountUpdates(t, { ipc: { check_for_update: () => AVAILABLE, download_update: () => null } });
+  await act(async () => { mounted.api.checkNow("inline"); });
+  await settle();
+  await act(async () => { mounted.api.restart(); });
+  await settle();
+  assert.equal(mounted.restartRequests, 1);
+  assert.deepEqual(
+    mounted.saved.filter(([key]) => key === "updates:updated-from"),
+    [["updates:updated-from", "1.6.4"]],
+  );
+});
+
+test("a restart that cannot start yet is reported, and one off a download is refused", async (t) => {
+  const busy = await mountUpdates(t, {
+    ipc: { check_for_update: () => AVAILABLE, download_update: () => null },
+    restartResult: "busy",
+  });
+  await act(async () => { busy.api.checkNow("inline"); });
+  await settle();
+  await act(async () => { busy.api.restart(); });
+  await settle();
+  assert.deepEqual(busy.notifications, [["Bindars is finishing another file action. Try again in a moment.", "error"]]);
+
+  const idle = await mountUpdates(t, {});
+  await act(async () => { idle.api.restart(); });
+  await settle();
+  assert.equal(idle.restartRequests, 0, "there is nothing to restart before a download finished");
+});
+
+test("a completed update greets the new version and clears its note", async (t) => {
   const mounted = await mountUpdates(t, {
-    ipc: { check_for_update: () => AVAILABLE },
+    storeGet: async (key) => (key === "updates:updated-from" ? "1.6.3" : null),
+  });
+  await settle();
+  assert.equal(mounted.api.justUpdated, "1.6.4");
+  assert.deepEqual(mounted.notifications, [["Bindars is updated to 1.6.4.", "success"]]);
+  assert.ok(
+    mounted.saved.some(([key, value]) => key === "updates:updated-from" && value === null),
+    "the note is cleared once shown",
+  );
+
+  const same = await mountUpdates(t, {
+    storeGet: async (key) => (key === "updates:updated-from" ? "1.6.4" : null),
+  });
+  await settle();
+  assert.equal(same.api.justUpdated, null);
+  assert.deepEqual(same.notifications, []);
+  assert.ok(same.saved.some(([key, value]) => key === "updates:updated-from" && value === null));
+});
+
+test("the saved choice keeps the menu checkmark in step", async (t) => {
+  const mounted = await mountUpdates(t, {});
+  await settle();
+  assert.deepEqual(emitted(mounted, "bindars://auto-check"), [false]);
+  await act(async () => { mounted.api.setAutoCheck(true); });
+  await settle();
+  assert.deepEqual(emitted(mounted, "bindars://auto-check"), [false, true]);
+});
+
+test("a choice that cannot be saved is undone, reported, and reverts the checkmark", async (t) => {
+  const mounted = await mountUpdates(t, {
     storeSet: async (key) => key !== "updates:auto-check",
   });
   await act(async () => { mounted.api.answerQuestion(true); });
   await settle();
   assert.equal(mounted.api.autoCheck, false);
-  assert.deepEqual(mounted.errors, ["Couldn't save that choice. Try again."]);
+  assert.deepEqual(mounted.notifications, [["Couldn't save that choice. Try again.", "error"]]);
   // The unsaved value is put back, so the native gate does not keep reading it.
   assert.deepEqual(
     mounted.saved.filter(([key]) => key === "updates:auto-check"),
     [["updates:auto-check", true], ["updates:auto-check", false]],
   );
   assert.equal(called(mounted, "check_for_update").length, 0);
+  assert.deepEqual(emitted(mounted, "bindars://auto-check"), [false, true, false]);
 });
 
 test("turning automatic checks on saves the choice before the first check", async (t) => {
   const order = [];
   const mounted = await mountUpdates(t, {
-    ipc: { check_for_update: (args) => { order.push(`check:${args.manual}`); return AVAILABLE; } },
+    ipc: { check_for_update: (args) => { order.push(`check:${args.manual}`); return AVAILABLE; }, download_update: () => null },
     storeSet: async (key, value) => {
       if (key === "updates:auto-check") order.push(`save:${value}`);
       return true;
@@ -288,8 +408,7 @@ test("turning automatic checks on saves the choice before the first check", asyn
   await settle();
   assert.deepEqual(order, ["save:true", "check:false"]);
   assert.equal(mounted.api.autoCheck, true);
-  assert.equal(mounted.api.dialogOpen, false, "an automatic check never opens the dialog");
-  assert.equal(mounted.api.markerVisible, true);
+  assert.deepEqual(mounted.api.phase, READY);
 });
 
 test("a choice made before the saved setting loads is not overwritten by it", async (t) => {
@@ -304,54 +423,239 @@ test("a choice made before the saved setting loads is not overwritten by it", as
   assert.equal(mounted.api.autoCheck, true);
 });
 
-test("the Updates dialog keeps keyboard focus inside when its buttons change", async (t) => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  t.after(async () => {
-    await act(async () => root.unmount());
-    host.remove();
-  });
-  const noop = () => {};
-  const render = (phase) => act(async () => root.render(React.createElement(UpdateDialog, {
-    visible: true, phase, problem: null, autoCheck: false,
-    onClose: noop, onCheck: noop, onInstall: noop, onDownloadPage: noop, onAutoCheckChange: noop,
-  })));
-  const dialog = () => document.querySelector('[role="dialog"]');
-  const button = (label) => Array.from(dialog().querySelectorAll("button")).find((b) => b.textContent === label);
+// --- The version line on Home ---
 
-  await render({ kind: "checking" });
-  assert.equal(document.activeElement?.textContent, "Close");
+function lineCalls() {
+  return { checks: [], restarts: 0, retries: 0, pages: 0 };
+}
 
-  await render(AVAILABLE);
-  assert.ok(dialog().contains(document.activeElement), "focus stays in the dialog when an update is found");
-  assert.equal(document.activeElement?.textContent, "Later");
+function buttonWithLabelText(host, label) {
+  const button = Array.from(host.querySelectorAll("button"))
+    .find((candidate) => candidate.textContent.trim() === label);
+  assert.ok(button, `expected a ${label} button`);
+  return button;
+}
 
-  // Pressing Install and Restart removes that button; focus must not fall to the page.
-  await act(async () => { button("Install and Restart").focus(); });
-  await render({ kind: "downloading", current: "1.6.4", version: "1.6.5", percent: 10 });
-  assert.equal(document.activeElement?.textContent, "Hide");
+function lineUpdates(calls, { phase = { kind: "idle" }, problem = null, justUpdated = null, supported = true } = {}) {
+  return {
+    supported,
+    phase,
+    problem,
+    justUpdated,
+    checkNow: (report) => { calls.checks.push(report); },
+    restart: () => { calls.restarts += 1; },
+    retryDownload: () => { calls.retries += 1; },
+    openDownloadPage: () => { calls.pages += 1; },
+  };
+}
+
+function lineButton(host, label) {
+  return Array.from(host.querySelectorAll("button")).find((button) => button.textContent === label);
+}
+
+async function renderLine(props = {}) {
+  const view = renderComponent(UpdateLine, { version: "1.8.2", firstRun: false, ...props });
+  return view;
+}
+
+test("the resting line shows the version and a symbol that checks in place", async (t) => {
+  await installDom();
+  const calls = lineCalls();
+  const view = await renderLine({ updates: lineUpdates(calls) });
+  try {
+    assert.match(view.host.textContent, /Bindars 1\.8\.2/);
+    assert.ok(view.host.querySelector('[role="status"]'), "the changing text is announced politely");
+    const check = view.host.querySelector('button[aria-label="Check for Updates"]');
+    assert.ok(check, "the symbol is a named button");
+    assert.equal(check.getAttribute("title"), "Check for Updates");
+    click(check);
+    assert.deepEqual(calls.checks, ["inline"]);
+  } finally { view.cleanup(); }
 });
 
-test("the Updates dialog names the running version before a check answers", async (t) => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  t.after(async () => {
-    await act(async () => root.unmount());
-    host.remove();
-  });
-  const noop = () => {};
-  const render = (phase, currentVersion) => act(async () => root.render(React.createElement(UpdateDialog, {
-    visible: true, phase, problem: null, autoCheck: false, currentVersion,
-    onClose: noop, onCheck: noop, onInstall: noop, onDownloadPage: noop, onAutoCheckChange: noop,
-  })));
-  const message = () => document.querySelector('[role="dialog"] [role="status"]').textContent;
+test("a failed check explains itself and offers Try Again", async (t) => {
+  await installDom();
+  const calls = lineCalls();
+  const view = await renderLine({ updates: lineUpdates(calls, { problem: "Couldn't check for updates." }) });
+  try {
+    assert.equal(view.host.querySelector('[role="status"]').textContent, "Bindars 1.8.2 · Couldn't check for updates.");
+    assert.ok(!view.host.querySelector('button[aria-label="Check for Updates"]'), "the symbol makes way for the answer");
+    click(lineButton(view.host, "Try Again"));
+    assert.deepEqual(calls.checks, ["inline"]);
+  } finally { view.cleanup(); }
+});
 
-  await render({ kind: "checking" }, "1.8.1");
-  assert.equal(message(), "You have Bindars 1.8.1. Checking for updates…");
-  await render({ kind: "idle" }, "1.8.1");
-  assert.equal(message(), "You have Bindars 1.8.1. Check for a newer version.");
-  await render({ kind: "idle" }, null);
-  assert.equal(message(), "Check for a newer version of Bindars.");
+test("a check in flight shows that it is working", async (t) => {
+  await installDom();
+  const view = await renderLine({ updates: lineUpdates(lineCalls(), { phase: { kind: "checking" } }) });
+  try {
+    assert.equal(view.host.querySelector('[role="status"]').textContent, "Bindars 1.8.2 · Checking…");
+    assert.ok(!view.host.querySelector('button[aria-label="Check for Updates"]'));
+    assert.deepEqual(Array.from(view.host.querySelectorAll("button")), []);
+  } finally { view.cleanup(); }
+});
+
+test("an up-to-date answer is a brief note", async (t) => {
+  await installDom();
+  const view = await renderLine({
+    updates: lineUpdates(lineCalls(), { phase: { kind: "up-to-date", current: "1.8.2" } }),
+  });
+  try {
+    assert.equal(view.host.querySelector('[role="status"]').textContent, "Bindars 1.8.2 · ✓ Up to date");
+    const mark = Array.from(view.host.querySelectorAll('[role="status"] span'))
+      .find((span) => span.textContent === "✓");
+    assert.ok(mark, "the check mark is its own span");
+    assert.equal(mark.getAttribute("aria-hidden"), "true");
+    assert.deepEqual(Array.from(view.host.querySelectorAll("button")), []);
+  } finally { view.cleanup(); }
+});
+
+test("a download in flight shows its progress", async (t) => {
+  await installDom();
+  const known = await renderLine({
+    updates: lineUpdates(lineCalls(), { phase: { kind: "downloading", current: "1.8.2", version: "1.8.3", percent: 42 } }),
+  });
+  try {
+    assert.equal(known.host.querySelector('[role="status"]').textContent, "Bindars 1.8.2 · Downloading 1.8.3… 42%");
+  } finally { known.cleanup(); }
+
+  const unknown = await renderLine({
+    updates: lineUpdates(lineCalls(), { phase: { kind: "downloading", current: "1.8.2", version: "1.8.3", percent: null } }),
+  });
+  try {
+    assert.equal(unknown.host.querySelector('[role="status"]').textContent, "Bindars 1.8.2 · Downloading 1.8.3…");
+  } finally { unknown.cleanup(); }
+});
+
+test("a ready update offers the restart and the release notes", async (t) => {
+  await installDom();
+  const calls = lineCalls();
+  const view = await renderLine({ updates: lineUpdates(calls, { phase: READY }) });
+  try {
+    assert.equal(view.host.querySelector('[role="status"]').textContent, "Bindars 1.6.5 is ready");
+    click(lineButton(view.host, "Restart to Update"));
+    click(lineButton(view.host, "What\u2019s New"));
+    assert.deepEqual([calls.restarts, calls.pages], [1, 1]);
+    assert.deepEqual(calls.checks, []);
+  } finally { view.cleanup(); }
+});
+
+test("a download that failed offers Download Again", async (t) => {
+  await installDom();
+  const calls = lineCalls();
+  const view = await renderLine({ updates: lineUpdates(calls, { phase: AVAILABLE }) });
+  try {
+    assert.equal(view.host.querySelector('[role="status"]').textContent, "Bindars 1.6.5 is available");
+    click(lineButton(view.host, "Download Again"));
+    click(lineButton(view.host, "What\u2019s New"));
+    assert.deepEqual([calls.retries, calls.pages], [1, 1]);
+  } finally { view.cleanup(); }
+});
+
+test("an update outside Applications points the way instead", async (t) => {
+  await installDom();
+  const calls = lineCalls();
+  const view = await renderLine({
+    updates: lineUpdates(calls, { phase: { ...AVAILABLE, installable: false } }),
+  });
+  try {
+    assert.equal(
+      view.host.querySelector('[role="status"]').textContent,
+      "Bindars 1.6.5 is available · Move Bindars to Applications to update.",
+    );
+    click(lineButton(view.host, "What\u2019s New"));
+    assert.deepEqual([calls.retries, calls.pages], [0, 1]);
+    assert.ok(!lineButton(view.host, "Download Again"));
+  } finally { view.cleanup(); }
+});
+
+test("a finished update leads with its greeting", async (t) => {
+  await installDom();
+  const calls = lineCalls();
+  const view = await renderLine({ updates: lineUpdates(calls, { justUpdated: "1.8.3" }) });
+  try {
+    assert.equal(view.host.querySelector('[role="status"]').textContent, "Updated to Bindars 1.8.3");
+    click(lineButton(view.host, "What\u2019s New"));
+    click(view.host.querySelector('button[aria-label="Check for Updates"]'));
+    assert.deepEqual([calls.pages, calls.checks], [1, ["inline"]]);
+  } finally { view.cleanup(); }
+});
+
+test("where Bindars cannot update itself, the line shows only the version", async (t) => {
+  await installDom();
+  const calls = lineCalls();
+  const view = await renderLine({ updates: lineUpdates(calls, { supported: false }) });
+  try {
+    assert.equal(view.host.textContent, "Bindars 1.8.2");
+    assert.deepEqual(Array.from(view.host.querySelectorAll("button")), []);
+  } finally { view.cleanup(); }
+
+  const withoutUpdates = await renderLine({});
+  try {
+    assert.equal(withoutUpdates.host.textContent, "Bindars 1.8.2");
+    assert.deepEqual(Array.from(withoutUpdates.host.querySelectorAll("button")), []);
+  } finally { withoutUpdates.cleanup(); }
+});
+
+// --- The toolbar pill ---
+
+function renderHeader(pillProps = {}) {
+  return renderComponent(Header, {
+    fileName: "example.md", filePath: null, fileType: "markdown", theme: "light",
+    progressTextRef: { current: null }, canPresent: false,
+    readerControlsVisible: false, readerControlsTriggerRef: { current: null },
+    readerControlsId: "reader-controls", onToggleReaderControls: () => {},
+    onPrint: () => {}, onPresent: () => {},
+    ...pillProps,
+  });
+}
+
+test("the toolbar has no update pill when nothing is offered", async (t) => {
+  const view = renderHeader({ updatePill: null, onUpdatePill: () => {} });
+  try {
+    assert.ok(!view.host.textContent.includes("Restart to Update"));
+    assert.ok(!view.host.textContent.includes("Downloading"));
+  } finally { view.cleanup(); }
+});
+
+test("a ready update offers Restart to Update in the toolbar", async (t) => {
+  let pressed = 0;
+  const view = renderHeader({ updatePill: { label: "Restart to Update", busy: false }, onUpdatePill: () => { pressed += 1; } });
+  try {
+    const pill = buttonWithLabelText(view.host, "Restart to Update");
+    assert.equal(pill.getAttribute("title"), "Restart Bindars to finish updating");
+    assert.match(pill.className, /text-accent-text/);
+    assert.equal(pill.disabled, false);
+    click(pill);
+    assert.equal(pressed, 1);
+  } finally { view.cleanup(); }
+});
+
+test("a downloading pill shows its progress and cannot be pressed", async (t) => {
+  let pressed = 0;
+  const view = renderHeader({
+    updatePill: { label: "Downloading 42%", busy: true },
+    onUpdatePill: () => { pressed += 1; },
+  });
+  try {
+    const pill = buttonWithLabelText(view.host, "Downloading 42%");
+    assert.equal(pill.disabled, true);
+    assert.equal(pill.getAttribute("aria-disabled"), "true");
+    assert.ok(!pill.className.includes("hover:bg-bg-hover"), "a busy pill has no hover change");
+    click(pill);
+    assert.equal(pressed, 0, "a disabled pill does nothing");
+  } finally { view.cleanup(); }
+});
+
+test("an available update offers Update without the restart's emphasis", async (t) => {
+  let pressed = 0;
+  const view = renderHeader({ updatePill: { label: "Update", busy: false }, onUpdatePill: () => { pressed += 1; } });
+  try {
+    const pill = buttonWithLabelText(view.host, "Update");
+    assert.equal(pill.getAttribute("title"), null);
+    assert.match(pill.className, /text-text-primary/);
+    assert.ok(!pill.className.includes("text-accent-text"));
+    click(pill);
+    assert.equal(pressed, 1);
+  } finally { view.cleanup(); }
 });
