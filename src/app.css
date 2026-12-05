@@ -787,8 +787,19 @@ button:active:not(:disabled),
   justify-content: flex-end;
 }
 
+/* The toolbar lies over the code's padding, so a long label is cut short
+   instead of wrapping onto the code or pushing Copy out of the block. */
+.code-block-toolbar .code-lang-chip {
+  min-width: 0;
+  padding-block: 0.25em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .code-copy-button {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 0.35rem;
   padding: 0.3rem 0.6rem;
