@@ -518,7 +518,7 @@ test("open deadlines publish a direct unavailable error and preserve the current
     assert.equal(result.status, "failed");
     assert.deepEqual(result.error, {
       category: "resource-unavailable",
-      message: "Opening this file timed out. Your current document remains open. Retry will become available when macOS finishes the storage request; if it never does, quit and reopen Bindars.",
+      message: "Opening this file timed out. Your current document remains open. Retry will become available when the storage request finishes; if it never does, quit and reopen Bindars.",
     });
     assert.equal(rendered.api().content, "Preserved bytes");
     assert.equal(rendered.api().loading, false);

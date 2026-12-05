@@ -78,7 +78,7 @@ function UpdateLineComponent({ version, updates, firstRun }: UpdateLineProps) {
   const { justUpdated, checkNow, restart, retryDownload, openDownloadPage } = updates;
   const check = () => checkNow("inline");
   // A finished update leads with its greeting until the next check begins.
-  const greeted = (updates.phase.kind === "idle" || updates.phase.kind === "up-to-date") && justUpdated !== null;
+  const greeted = !updates.problem && (updates.phase.kind === "idle" || updates.phase.kind === "up-to-date") && justUpdated !== null;
   const text = greeted ? `Updated to Bindars ${justUpdated}` : lineText(updates, version);
   const actions: ReactNode[] = [];
   if (greeted) {

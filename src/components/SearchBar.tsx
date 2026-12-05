@@ -55,7 +55,7 @@ function SearchBarComponent({
   };
 
   return (
-    <div className="search-bar print-hide absolute top-2 right-3.5 max-w-[calc(100%-1.75rem)] z-30 flex items-center gap-2 surface-raised rounded-surface px-3 py-2"
+    <div className={`search-bar print-hide ${limited ? "relative self-end shrink-0 mt-2 mr-3.5" : "absolute top-2 right-3.5"} max-w-[calc(100%-1.75rem)] z-30 flex items-center gap-2 surface-raised rounded-surface px-3 py-2`}
       style={{ animation: "searchBarIn 150ms cubic-bezier(0.2, 0, 0, 1)" }}
     >
       <input

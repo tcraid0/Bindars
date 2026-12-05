@@ -138,6 +138,7 @@ type PendingReaderTarget =
       kind: "heading";
       headingId: string;
       documentKey: string;
+      restoringSession?: boolean;
     }
   | {
       kind: "source";
@@ -2019,6 +2020,7 @@ function App() {
           kind: "heading",
           headingId,
           documentKey: toPathIdentityKey(result.canonicalPath),
+          restoringSession: retryAction.kind === "restore-session",
         });
       }
       return result;
@@ -2155,6 +2157,29 @@ function App() {
     // still route through scrollToHeading inside scrollToFragment.
     if (!scrollToFragment(pendingReaderTarget.headingId, { behavior: "auto" })) {
       toast(`"${pendingReaderTarget.headingId}" was not found in this document — it may have been renamed or removed.`, "error");
+    } else if (pendingReaderTarget.restoringSession) {
+      // WebKit lays out the newly mounted article with fallback fonts first.
+      // Re-align once after its own fonts settle, unless the reader has moved on.
+      let active = true;
+      const finish = () => setPendingReaderTarget(null);
+      const cancel = () => { active = false; finish(); };
+      const events = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+      for (const event of events) window.addEventListener(event, cancel, true);
+      let frame = requestAnimationFrame(() => {
+        void Promise.resolve(document.fonts?.ready).then(() => {
+          if (!active) return;
+          frame = requestAnimationFrame(() => {
+            if (!active) return;
+            scrollToFragment(pendingReaderTarget.headingId, { behavior: "auto" });
+            finish();
+          });
+        });
+      });
+      return () => {
+        active = false;
+        cancelAnimationFrame(frame);
+        for (const event of events) window.removeEventListener(event, cancel, true);
+      };
     }
     setPendingReaderTarget(null);
   }, [appReady, content, editing, filePath, pendingReaderTarget, scrollToFragment, toast, updateReadingProgressNow]);

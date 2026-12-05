@@ -18,6 +18,7 @@ import {
   prepareCatalogDocument,
   sameFileVersion,
 } from "../lib/document-catalog";
+import { boundOperation } from "../lib/bounded-operation";
 import { normalizeFileError } from "../lib/native-file-error";
 import {
   fileName,
@@ -27,6 +28,25 @@ import {
 } from "../lib/paths";
 
 const PUBLISH_INTERVAL_MS = 250;
+const STORAGE_TIMEOUT_MS = 10_000;
+
+// A timeout releases the indexer. The underlying OS request can still be
+// outstanding, so refreshes share its result until it actually settles.
+function indexRequest<T>(pending: Map<string, Promise<unknown>>, key: string, start: () => Promise<T>): Promise<T> {
+  const existing = pending.get(key);
+  if (existing) return existing as Promise<T>;
+  if (pending.size >= 8) return Promise.reject(new Error("Storage is busy. Retry when the location is available."));
+  const native = start();
+  const bounded = boundOperation(native, { timeoutMs: STORAGE_TIMEOUT_MS }).result.then(outcome => {
+    if (outcome.status === "fulfilled") return outcome.value;
+    if (outcome.status === "rejected") throw outcome.reason;
+    throw new Error("Storage did not respond. Retry when the location is available.");
+  });
+  pending.set(key, bounded);
+  const release = () => { pending.delete(key); };
+  void native.then(release, release);
+  return bounded;
+}
 const EMPTY: WorkspaceState = {
   rootPath: null,
   status: "idle",
@@ -54,6 +74,8 @@ export function useWorkspaceIndex(
   const [refresh, setRefresh] = useState(0);
   const entries = useRef(new Map<string, WorkspaceDocIndex>());
   const runId = useRef(0);
+  const listingRequests = useRef(new Map<string, Promise<unknown>>());
+  const bodyRequests = useRef(new Map<string, Promise<unknown>>());
   const saveVersion = useRef(0);
   const savedVersions = useRef(new Map<string, number>());
   // Validated entries retained within the disk cache's bounds, oldest evicted
@@ -181,6 +203,7 @@ export function useWorkspaceIndex(
   useEffect(() => {
     const id = ++runId.current;
     let cancelled = false;
+    let publishTimer: ReturnType<typeof setTimeout> | undefined;
     const active = () => !cancelled && id === runId.current;
     const savedAtStart = saveVersion.current;
     const force = forceDrafts.current;
@@ -217,7 +240,7 @@ export function useWorkspaceIndex(
     }));
     const run = async () => {
       // The disposable cache is read once per session, as candidates only.
-      cacheLoad.current ??= invoke<unknown>("load_search_cache")
+      cacheLoad.current ??= indexRequest(listingRequests.current, "cache", () => invoke<unknown>("load_search_cache"))
         .then((cache) => {
           retainCachedDocuments(
             known.current,
@@ -225,10 +248,6 @@ export function useWorkspaceIndex(
           );
         })
         .catch(() => {});
-      await cacheLoad.current;
-      if (!active()) return;
-      for (const [path, doc] of known.current)
-        if (!candidates.has(path)) candidates.set(path, doc);
       const priorListing =
         listingCache.current?.root === rootPath &&
         listingCache.current.refresh === refresh
@@ -239,17 +258,20 @@ export function useWorkspaceIndex(
           priorListing
             ? Promise.resolve(priorListing.folder)
             : rootPath
-              ? invoke<Listing>("list_workspace_markdown_files", {
+              ? indexRequest(listingRequests.current, "folder:" + rootPath, () => invoke<Listing>("list_workspace_markdown_files", {
                   root: rootPath,
                   maxFiles: 5_000,
-                })
+                }))
               : Promise.resolve(EMPTY_LIST),
           priorListing
             ? Promise.resolve(priorListing.drafts)
-            : invoke<Listing>("list_draft_documents", { force }),
-          invoke<WorkspaceFileMeta[]>("inspect_document_files", { paths }),
+            : indexRequest(listingRequests.current, "drafts:" + force, () => invoke<Listing>("list_draft_documents", { force })),
+          indexRequest(listingRequests.current, "recent:" + recentPaths, () => invoke<WorkspaceFileMeta[]>("inspect_document_files", { paths })),
+          cacheLoad.current,
         ]);
       if (!active()) return;
+      for (const [path, doc] of known.current)
+        if (!candidates.has(path)) candidates.set(path, doc);
       if (
         rootPath &&
         folderResult.status === "fulfilled" &&
@@ -390,33 +412,35 @@ export function useWorkspaceIndex(
       };
       setDocs([...next.values()]);
       setState(prev => ({ ...base, indexedAt: sameRoot ? prev.indexedAt : null }));
-      // One parse per turn bounds UI stalls. Every publication re-renders each
-      // consumer, so publish on a time budget rather than per document.
-      let publishedAt = Date.now();
-      for (let i = 0; i < pending.length; i++) {
-        if (!active()) return;
-        const meta = pending[i];
-        if (!next.has(meta.path)) continue;
-        const saveBeforeRead = savedVersions.current.get(meta.path);
-        let doc: WorkspaceDocIndex;
-        try {
-          const content = await invoke<string>("read_markdown_file", {
-            path: meta.path,
-          });
+      // Two readers let one slow volume coexist with local documents. Yield
+      // between parses and publish completed work even if the other read stalls.
+      let cursor = 0;
+      const readNext = async () => {
+        while (active() && cursor < pending.length) {
+          const meta = pending[cursor++];
+          if (!next.has(meta.path)) continue;
+          const saveBeforeRead = savedVersions.current.get(meta.path);
+          let doc: WorkspaceDocIndex;
+          try {
+            const key = JSON.stringify([meta.path, meta.size, meta.mtimeMs]);
+            const content = await indexRequest(bodyRequests.current, key,
+              () => invoke<string>("read_markdown_file", { path: meta.path }));
+            if (!active()) return;
+            doc = prepareCatalogDocument(meta, content);
+          } catch (error) {
+            doc = failedCatalogDocument(meta, error);
+          }
           if (!active()) return;
-          doc = prepareCatalogDocument(meta, content);
-        } catch (error) {
-          doc = failedCatalogDocument(meta, error);
+          if (saveBeforeRead === savedVersions.current.get(meta.path)) next.set(meta.path, doc);
+          publishTimer ??= setTimeout(() => {
+            publishTimer = undefined;
+            if (active()) setDocs([...next.values()]);
+          }, PUBLISH_INTERVAL_MS);
+          await new Promise(resolve => setTimeout(resolve, 0));
         }
-        if (!active()) return;
-        if (saveBeforeRead === savedVersions.current.get(meta.path))
-          next.set(meta.path, doc);
-        if (Date.now() - publishedAt >= PUBLISH_INTERVAL_MS) {
-          setDocs([...next.values()]);
-          publishedAt = Date.now();
-        }
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
+      };
+      await Promise.all([readNext(), readNext()]);
+      clearTimeout(publishTimer);
       if (!active()) return;
       const published = [...next.values()];
       retainCachedDocuments(known.current, published.filter(isReusable));
@@ -437,6 +461,7 @@ export function useWorkspaceIndex(
     });
     return () => {
       cancelled = true;
+      clearTimeout(publishTimer);
     };
   }, [rootPath, recentPaths, refresh, reindex]);
   return {

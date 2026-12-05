@@ -53,10 +53,10 @@ function unavailableOpenMessage(
   hasRetryAction: boolean,
 ): string {
   const outcome = kind === "pending"
-    ? "macOS is still waiting on an earlier request for this file."
+    ? "Bindars is still waiting on an earlier request for this file."
     : "Opening this file timed out.";
   const preserved = hasCurrentDocument ? " Your current document remains open." : "";
-  const recovery = kind === "pending" ? "that request finishes" : "macOS finishes the storage request";
+  const recovery = kind === "pending" ? "that request finishes" : "the storage request finishes";
   const nextStep = hasRetryAction
     ? `Retry will become available when ${recovery}`
     : `Try opening the file again after ${recovery}`;
@@ -65,8 +65,8 @@ function unavailableOpenMessage(
 
 function availableRetryMessage(kind: "pending" | "timeout", hasCurrentDocument: boolean): string {
   const outcome = kind === "pending"
-    ? "The earlier macOS request finished without changing the open document."
-    : "The timed-out macOS request has finished.";
+    ? "The earlier file request finished without changing the open document."
+    : "The timed-out file request has finished.";
   const preserved = hasCurrentDocument ? " Your current document remains open." : "";
   return `${outcome}${preserved} Retry is now available.`;
 }

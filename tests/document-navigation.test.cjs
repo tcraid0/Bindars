@@ -119,6 +119,56 @@ function ipc(overrides = {}) {
     throw new Error(cmd);
   });
 }
+test("a slow document leaves local passages searchable during indexing", async (t) => {
+  const cloud = deferred();
+  let cloudReads = 0;
+  ipc({
+    list_workspace_markdown_files: () => listing([meta("/folder/cloud.md"), meta("/folder/local.md")]),
+    read_markdown_file: ({ path }) => {
+      if (path.endsWith("local.md")) return "# Local\n\nA searchable passage.";
+      cloudReads++;
+      return cloud.promise;
+    },
+  });
+  const view = await mount(t);
+  await until(() => assert.match(view.get().docs.find(d => d.name === "local.md")?.bodyText ?? "", /searchable passage/));
+  assert.equal(view.get().state.status, "indexing");
+  await act(async () => view.get().reindex());
+  await settle();
+  assert.equal(cloudReads, 1);
+  await act(async () => cloud.resolve("# Cloud"));
+  await until(() => assert.equal(view.get().state.status, "ready"));
+});
+
+test("a folder listing that times out leaves Drafts usable and can be retried", async (t) => {
+  const cloud = deferred();
+  let activeFolder = cloud.promise;
+  let folderCalls = 0;
+  const deadlines = [];
+  const nativeTimeout = global.setTimeout;
+  t.mock.method(global, "setTimeout", (fn, ms, ...args) => {
+    if (ms === 10_000) deadlines.push(fn);
+    return nativeTimeout(fn, ms, ...args);
+  });
+  ipc({
+    list_workspace_markdown_files: () => { folderCalls++; return activeFolder; },
+    list_draft_documents: () => listing([meta("/draft/local.md")]),
+  });
+  const view = await mount(t);
+  await until(() => assert.equal(folderCalls, 1));
+  await act(async () => deadlines.splice(0).forEach(fn => fn()));
+  await until(() => assert.ok(view.get().docs[0]?.bodyText));
+  assert.ok(view.get().state.error);
+  await act(async () => view.get().reindex());
+  await until(() => assert.equal(view.get().state.status, "error"));
+  assert.equal(folderCalls, 1, "retry shares the outstanding OS request");
+  activeFolder = listing([meta("/folder/back.md")]);
+  await act(async () => cloud.resolve(activeFolder));
+  await act(async () => view.get().reindex());
+  await until(() => assert.equal(view.get().docs.length, 2));
+  assert.equal(view.get().state.error, null);
+});
+
 test("discovery is published before reads and failures retain filename search", async (t) => {
   const gate = deferred();
   ipc({ read_markdown_file: () => gate.promise });

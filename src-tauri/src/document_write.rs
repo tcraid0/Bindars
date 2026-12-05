@@ -8,7 +8,7 @@ use std::io::{self, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::{
     ffi::OsStrExt,
-    fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    fs::{MetadataExt, OpenOptionsExt},
 };
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -465,17 +465,21 @@ fn write_document_using(
     );
     let temp_name = format!(".bindars-save-{unique}");
     let temp = OsStr::new(&temp_name);
-    let mode_bits = source
-        .as_ref()
-        .map(|(_, p)| p.mode() & 0o777)
-        .unwrap_or(0o666);
-    let mut staged = open_at(
-        &parent,
-        temp,
-        libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
-        mode_bits,
-    )
-    .map_err(|e| NativeFileError::from_io(Op::CreateTemporaryFile, path, e))?;
+    let create = || {
+        #[cfg(target_os = "macos")]
+        if source.is_some() {
+            return crate::atomic_write::create_private_stage(&parent, temp);
+        }
+        let mode = if source.is_some() { 0o600 } else { 0o666 };
+        open_at(
+            &parent,
+            temp,
+            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
+            mode,
+        )
+    };
+    let mut staged =
+        create().map_err(|e| NativeFileError::from_io(Op::CreateTemporaryFile, path, e))?;
     let prepare = (|| {
         staged
             .write_all(content.as_bytes())
@@ -525,7 +529,7 @@ fn write_document_using(
                 // another copy; failure to remove it must not start a second write.
                 remove_at(&parent, temp)
                     .map_err(|error| NativeFileError::from_io(Op::SaveDocument, path, error))?;
-                create_file_with(&parent, path, mode_bits, |created| {
+                create_file_with(&parent, path, 0o666, |created| {
                     at_stage(SaveStage::Created);
                     created.write_all(content.as_bytes())?;
                     created.sync_all()?;
@@ -606,7 +610,7 @@ mod tests {
     use crate::document_io::open_markdown_file_impl;
     use crate::test_support::temp_leftovers;
     use std::fs;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{symlink, PermissionsExt};
     use std::sync::{Arc, Barrier};
 
     fn fixture(label: &str) -> (std::path::PathBuf, std::path::PathBuf, FileRevision) {

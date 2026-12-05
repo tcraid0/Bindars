@@ -221,6 +221,27 @@ test("a re-check that finds the ready update again keeps it ready without downlo
   ]);
 });
 
+test("an offline recheck retains the downloaded update and its restart action", async (t) => {
+  let online = true;
+  const mounted = await mountUpdates(t, {
+    ipc: {
+      check_for_update: () => online ? AVAILABLE : Promise.reject({ kind: "failed", detail: "offline" }),
+      download_update: () => null,
+    },
+  });
+  t.mock.method(console, "warn", () => {});
+  await act(async () => mounted.api.checkNow("inline"));
+  await settle();
+  online = false;
+  await act(async () => mounted.api.checkNow("toast"));
+  await settle();
+  assert.deepEqual(mounted.api.phase, READY);
+  assert.equal(mounted.api.problem, "Couldn't check for updates.");
+  await act(async () => mounted.api.restart());
+  assert.equal(mounted.restartRequests, 1);
+  assert.equal(called(mounted, "download_update").length, 1);
+});
+
 test("checking again during a download reports it and leaves the download alone", async (t) => {
   const download = deferred();
   const mounted = await mountUpdates(t, {
@@ -377,6 +398,7 @@ test("a restart that cannot start yet is reported, and one off a download is ref
 test("a completed update greets the new version and clears its note", async (t) => {
   const mounted = await mountUpdates(t, {
     storeGet: async (key) => (key === "updates:updated-from" ? "1.6.3" : null),
+    ipc: { check_for_update: () => Promise.reject({ kind: "failed", detail: "offline" }) },
   });
   await settle();
   assert.equal(mounted.api.justUpdated, "1.6.4");
@@ -385,6 +407,11 @@ test("a completed update greets the new version and clears its note", async (t) 
     mounted.saved.some(([key, value]) => key === "updates:updated-from" && value === null),
     "the note is cleared once shown",
   );
+  t.mock.method(console, "warn", () => {});
+  await act(async () => mounted.api.checkNow("inline"));
+  await settle();
+  assert.equal(mounted.api.justUpdated, null);
+  assert.equal(mounted.api.problem, "Couldn't check for updates.");
 
   const same = await mountUpdates(t, {
     storeGet: async (key) => (key === "updates:updated-from" ? "1.6.4" : null),
@@ -502,7 +529,7 @@ test("the resting line shows the version and a symbol that checks in place", asy
 test("a failed check explains itself and offers Try Again", async (t) => {
   await installDom();
   const calls = lineCalls();
-  const view = await renderLine({ updates: lineUpdates(calls, { problem: "Couldn't check for updates." }) });
+  const view = await renderLine({ updates: lineUpdates(calls, { problem: "Couldn't check for updates.", justUpdated: "1.8.2" }) });
   try {
     assert.equal(view.host.querySelector('[role="status"]').textContent, "Bindars 1.8.2 · Couldn't check for updates.");
     assert.ok(!view.host.querySelector('button[aria-label="Check for Updates"]'), "the symbol makes way for the answer");

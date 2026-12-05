@@ -248,6 +248,7 @@ export function useUpdates(args: UseUpdatesArgs) {
       return;
     }
     setProblem(null);
+    setJustUpdated(null);
     setPhase({ kind: "checking" });
     void checkForUpdate(true)
       .then((result) => {
@@ -256,7 +257,7 @@ export function useUpdates(args: UseUpdatesArgs) {
       })
       .catch((error: unknown) => {
         if (!activeRef.current || phaseRef.current.kind !== "checking") return;
-        setPhase(IDLE);
+        setPhase(previous.kind === "ready" || previous.kind === "available" ? previous : IDLE);
         // Busy means another check is in flight; Try Again stays available.
         if (isBusy(error)) return;
         console.warn("[updates] Check failed:", error);
