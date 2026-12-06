@@ -169,6 +169,114 @@ test("a folder listing that times out leaves Drafts usable and can be retried", 
   assert.equal(view.get().state.error, null);
 });
 
+function captureDeadlines(t) {
+  const deadlines = [];
+  const nativeTimeout = global.setTimeout;
+  t.mock.method(global, "setTimeout", (fn, ms, ...args) => {
+    if (ms === 10_000) { deadlines.push(fn); return 0; }
+    return nativeTimeout(fn, ms, ...args);
+  });
+  return async () => { await act(async () => deadlines.splice(0).forEach(fn => fn())); };
+}
+
+test("eight stalled cloud reads leave a later local Draft and Recent searchable, then resume on late results", async (t) => {
+  const expire = captureDeadlines(t);
+  const stalled = new Map(), calls = new Map();
+  const count = (key) => calls.set(key, (calls.get(key) ?? 0) + 1);
+  const cloudRecents = ["a", "b", "c"].flatMap(dir => [1, 2, 3].map(n => `/cloud/${dir}/${n}.md`));
+  const folderFiles = [1, 2, 3, 4].map(n => meta(`/folder/cloud-${n}.md`));
+  let drafts = [];
+  ipc({
+    list_workspace_markdown_files: () => { count("folder"); return listing(folderFiles); },
+    list_draft_documents: () => { count("drafts"); return listing(drafts); },
+    inspect_document_files: ({ paths }) => { count("inspect"); return paths.map(path => meta(path)); },
+    read_markdown_file: ({ path }) => {
+      count(path);
+      if (!path.startsWith("/cloud/") && !path.startsWith("/folder/")) return "# Local\n\nA healthy local passage.";
+      if (!stalled.has(path)) stalled.set(path, deferred());
+      return stalled.get(path).promise;
+    },
+  });
+  const recents = cloudRecents.map(path => ({ path, name: path.split("/").pop() }));
+  const view = await mount(t, "/folder", recents);
+  // Give up on stalled reads until every location stops being asked.
+  for (let i = 0; i < 12 && view.get().state.status !== "ready"; i++) { await settle(); await expire(); }
+  await until(() => assert.equal(view.get().state.status, "ready"));
+  assert.equal(stalled.size, 8, "two stuck OS reads per location, eight in total");
+  const coverage = (path) => view.get().docs.find(doc => doc.path === path)?.coverage;
+  for (const path of [...cloudRecents, ...folderFiles.map(f => f.path)])
+    assert.equal(coverage(path), "waiting", `${path} is waiting, not unreadable`);
+
+  // A local Recent and Draft arrive after the stalls and are read at once.
+  recents.push({ path: "/local/recent.md", name: "recent.md" });
+  drafts = [meta("/drafts/local-draft.md")];
+  await act(async () => view.get().reindex());
+  await until(() => {
+    assert.equal(coverage("/local/recent.md"), "ready");
+    assert.equal(coverage("/drafts/local-draft.md"), "ready");
+  });
+  assert.match(view.get().docs.find(doc => doc.path === "/local/recent.md").bodyText, /healthy local passage/);
+  for (const path of stalled.keys()) assert.equal(calls.get(path), 1, `${path} shares its outstanding OS read`);
+  assert.equal(stalled.size, 8, "a stalled location starts no further reads");
+
+  // A late native result resumes indexing by itself, without relisting or rereading.
+  const listed = { folder: calls.get("folder"), drafts: calls.get("drafts"), inspect: calls.get("inspect") };
+  await act(async () => stalled.get("/cloud/a/1.md").resolve("# Arrived\n\nA late cloud passage."));
+  await until(() => assert.equal(coverage("/cloud/a/1.md"), "ready"));
+  assert.match(view.get().docs.find(doc => doc.path === "/cloud/a/1.md").bodyText, /late cloud passage/);
+  assert.equal(calls.get("/cloud/a/1.md"), 1);
+  // The freed slot lets one waiting file from that location be tried; nothing else restarts.
+  await until(() => assert.equal(calls.get("/cloud/a/3.md"), 1));
+  await expire();
+  await until(() => assert.equal(view.get().state.status, "ready"));
+  assert.deepEqual({ folder: calls.get("folder"), drafts: calls.get("drafts"), inspect: calls.get("inspect") }, listed);
+  assert.equal(coverage("/local/recent.md"), "ready");
+  assert.equal(coverage("/cloud/a/3.md"), "waiting");
+  assert.equal(stalled.size, 9);
+});
+
+test("switching away from a stalled folder immediately indexes the new folder", async (t) => {
+  const expire = captureDeadlines(t);
+  const stalled = deferred();
+  let cloudReads = 0;
+  ipc({
+    list_workspace_markdown_files: ({ root }) => listing(
+      root === "/cloud" ? [meta("/cloud/a.md"), meta("/cloud/b.md")] : [meta("/local/c.md")],
+    ),
+    read_markdown_file: ({ path }) => {
+      if (path === "/local/c.md") return "A local passage";
+      cloudReads++;
+      return stalled.promise;
+    },
+  });
+  const view = await mount(t, "/cloud");
+  await until(() => assert.equal(cloudReads, 2));
+  await expire();
+  await until(() => assert.ok(view.get().docs.every(doc => doc.coverage === "waiting")));
+  await view.render("/local");
+  await until(() => assert.equal(view.get().docs[0]?.bodyText, "A local passage"));
+});
+
+test("a late folder listing resumes discovery without a retry", async (t) => {
+  const expire = captureDeadlines(t);
+  const folder = deferred();
+  let folderCalls = 0;
+  ipc({
+    list_workspace_markdown_files: () => { folderCalls++; return folder.promise; },
+    list_draft_documents: () => listing([meta("/drafts/local.md")]),
+  });
+  const view = await mount(t);
+  await until(() => assert.equal(folderCalls, 1));
+  await expire();
+  await until(() => assert.equal(view.get().docs.find(doc => doc.path === "/drafts/local.md")?.coverage, "ready"));
+  assert.match(view.get().state.error, /hasn't responded yet/);
+  await act(async () => folder.resolve(listing([meta("/folder/late.md")])));
+  await until(() => assert.equal(view.get().docs.find(doc => doc.path === "/folder/late.md")?.coverage, "ready"));
+  assert.equal(view.get().state.error, null);
+  assert.equal(view.get().state.status, "ready");
+  assert.equal(folderCalls, 1, "the late listing is used, not fetched again");
+});
+
 test("discovery is published before reads and failures retain filename search", async (t) => {
   const gate = deferred();
   ipc({ read_markdown_file: () => gate.promise });

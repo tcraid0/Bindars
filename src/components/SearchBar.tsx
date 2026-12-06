@@ -9,6 +9,8 @@ interface SearchBarProps {
   matchCount: number;
   currentIndex: number;
   limited: boolean;
+  /** Counts start at an opened workspace passage instead of the document top. */
+  windowed?: boolean;
   onQueryChange: (q: string) => void;
   onNext: () => void;
   onPrevious: () => void;
@@ -22,6 +24,7 @@ function SearchBarComponent({
   matchCount,
   currentIndex,
   limited,
+  windowed = false,
   onQueryChange,
   onNext,
   onPrevious,
@@ -54,8 +57,12 @@ function SearchBarComponent({
     }
   };
 
+  const status = findStatus(matchCount, currentIndex, limited, windowed);
+
   return (
-    <div className={`search-bar print-hide ${limited ? "relative self-end shrink-0 mt-2 mr-3.5" : "absolute top-2 right-3.5"} max-w-[calc(100%-1.75rem)] z-30 flex items-center gap-2 surface-raised rounded-surface px-3 py-2`}
+    // In-flow at every count, so crossing a limit or opening a passage never
+    // moves the page, and the bar never covers the first line of a narrow page.
+    <div className="search-bar print-hide relative self-end shrink-0 mt-2 mr-3.5 max-w-[calc(100%-1.75rem)] z-30 flex items-center gap-2 surface-raised rounded-surface px-3 py-2"
       style={{ animation: "searchBarIn 150ms cubic-bezier(0.2, 0, 0, 1)" }}
     >
       <input
@@ -68,15 +75,14 @@ function SearchBarComponent({
         onKeyDown={handleKeyDown}
         placeholder="Search in document..."
         aria-label="Search in document"
-        className="w-[200px] min-w-16 flex-1 bg-transparent text-sm font-ui text-text-primary placeholder-text-muted"
+        className="w-[200px] min-w-16 shrink bg-transparent text-sm font-ui text-text-primary placeholder-text-muted"
       />
 
-      {/* In a narrow page the input takes the room that is left, down to a usable width; only then does a long status wrap. */}
+      {/* The input gives up width first; the short status and the controls never wrap. */}
       {query.trim() && (
-        <span className="min-w-0 text-xs font-mono text-text-muted" aria-live="polite">
-          {limited
-            ? (matchCount > 0 ? `${currentIndex + 1} of ${matchCount} shown · Refine search` : "Results limited · Refine search")
-            : matchCount > 0 ? `${currentIndex + 1} of ${matchCount}` : "No results"}
+        <span className="shrink-0 whitespace-nowrap text-xs font-mono text-text-muted" aria-live="polite" title={status.detail}>
+          <span aria-hidden={status.detail ? true : undefined}>{status.text}</span>
+          {status.detail && <span className="sr-only">{status.detail}</span>}
         </span>
       )}
 
@@ -84,7 +90,7 @@ function SearchBarComponent({
         type="button"
         onClick={onPrevious}
         aria-label="Previous match"
-        className="p-1 rounded-control hover:bg-bg-hover text-text-muted hover:text-text-primary transition-colors duration-120"
+        className="shrink-0 p-1 rounded-control hover:bg-bg-hover text-text-muted hover:text-text-primary transition-colors duration-120"
         disabled={matchCount === 0}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -96,7 +102,7 @@ function SearchBarComponent({
         type="button"
         onClick={onNext}
         aria-label="Next match"
-        className="p-1 rounded-control hover:bg-bg-hover text-text-muted hover:text-text-primary transition-colors duration-120"
+        className="shrink-0 p-1 rounded-control hover:bg-bg-hover text-text-muted hover:text-text-primary transition-colors duration-120"
         disabled={matchCount === 0}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -108,7 +114,7 @@ function SearchBarComponent({
         type="button"
         onClick={onClose}
         aria-label="Close search"
-        className="p-1 rounded-control hover:bg-bg-hover text-text-muted hover:text-text-primary transition-colors duration-120"
+        className="shrink-0 p-1 rounded-control hover:bg-bg-hover text-text-muted hover:text-text-primary transition-colors duration-120"
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <line x1="18" y1="6" x2="6" y2="18" />
@@ -117,6 +123,22 @@ function SearchBarComponent({
       </button>
     </div>
   );
+}
+
+/** A compact visible count plus, when results are incomplete, the full explanation for assistive technology. */
+export function findStatus(matchCount: number, currentIndex: number, limited: boolean, windowed = false) {
+  const count = matchCount.toLocaleString();
+  if (windowed) {
+    return matchCount > 0
+      ? { text: `${currentIndex + 1} of ${count}+`, detail: `Match ${currentIndex + 1} of ${count}, counted from the opened passage. Refine search to count the whole document.` }
+      : { text: "Refine search", detail: "Results counted from the opened passage. Refine search to count the whole document." };
+  }
+  if (limited) {
+    return matchCount > 0
+      ? { text: `${currentIndex + 1} of ${count}+`, detail: `Match ${currentIndex + 1} of the first ${count} shown. Refine search to see the rest.` }
+      : { text: "Refine search", detail: "Results limited. Refine search to show matches." };
+  }
+  return { text: matchCount > 0 ? `${currentIndex + 1} of ${count}` : "No results", detail: undefined };
 }
 
 export const SearchBar = memo(SearchBarComponent);

@@ -115,9 +115,10 @@ Cancel leaves the attachment unchanged.
 
 ## Reconnecting notes after a rename or move
 
-Choose **Reconnect notes…** in Highlights & notes or beside a missing document
-in the sidebar. Select the original document; its location and counts distinguish
-collections with the same name. If it has no saved notes, Locate File lets you
+In Highlights & notes, choose **Missing notes?** and then **Reconnect notes…**,
+or choose **Reconnect notes…** beside a missing document in the sidebar. Select
+the original document; its location and counts distinguish collections with the
+same name. If it has no saved notes, Locate File lets you
 choose its new location and open it.
 Choose the destination file to preview how many highlighted passages are located,
 uncertain, or missing using the existing conservative annotation rules. The
@@ -152,8 +153,9 @@ pending notes in the running process.
 A recovery copy is a JSON file containing full records for every pending path.
 Save it outside Bindars' app-data directory; destinations inside that directory
 are refused to protect annotations, preferences, and migration files.
-To restore one, open an original document, choose **Restore recovery copy** in
-**Highlights & notes**, and confirm replacement of that document's current collection.
+To restore one, open an original document, choose **Missing notes?** and then
+**Restore recovery copy** in **Highlights & notes**, and confirm replacement of
+that document's current collection.
 Other paths in the copy are untouched; restore them by opening those documents.
 The copy is kept. Markdown export is a readable document, not an import format.
 

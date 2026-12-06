@@ -16,7 +16,7 @@ function folderButton(host, name) {
   return button;
 }
 
-test("folder list and global Recent are distinct; removal keeps an untimed Add Back", async (t) => {
+test("folder list and global Recent are distinct; removal keeps an untimed Undo", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -96,10 +96,10 @@ test("folder list and global Recent are distinct; removal keeps an untimed Add B
   assert.equal(removed, 1);
   assert.match(host.textContent, /Nothing was deleted/);
   assert.ok(button("Add Folder…"));
-  assert.ok(button("Add Back"));
+  assert.ok(button("Undo"));
   await act(async () => button("Add Folder…").click());
-  assert.ok(button("Add Back"));
-  await act(async () => button("Add Back").click());
+  assert.ok(button("Undo"));
+  await act(async () => button("Undo").click());
   assert.equal(restored, "/project");
   assert.match(host.textContent, /folder.md/);
   await act(async () => button("Folder options").click());
@@ -107,7 +107,7 @@ test("folder list and global Recent are distinct; removal keeps an untimed Add B
   assert.equal(document.activeElement.id, "navigation-tab-Folders");
   nextFolder = "/replacement";
   await act(async () => button("Add Folder…").click());
-  assert.ok(!button("Add Back"));
+  assert.ok(!button("Undo"));
   assert.match(host.textContent, /replacement/);
   const tab = host.querySelector("#navigation-tab-Folders");
   tab.focus();
@@ -121,6 +121,44 @@ test("folder list and global Recent are distinct; removal keeps an untimed Add B
     host.querySelector('[role="tabpanel"]').getAttribute("aria-labelledby"),
     "navigation-tab-Drafts",
   );
+});
+
+test("a removed folder's notice can be dismissed and leaves when another document opens", async (t) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  let folder = "/project", current = null;
+  const render = () => root.render(React.createElement(ToastProvider, null, React.createElement(Sidebar, {
+    visible: true, recentFiles: [], currentFilePath: current, openingPath: null, workspaceRootPath: folder,
+    workspaceState: { status: "ready", directories: [] }, docs: [],
+    onClearWorkspaceRoot: () => { folder = null; render(); }, onRestoreFolder() {},
+    onOpenCommandPalette() {}, async onChooseWorkspaceRoot() { return null; }, onOpenRecent() {}, onRemoveRecent() {},
+    onReindexWorkspace() {}, onOpenWorkspacePath() {},
+  })));
+  await act(async () => render());
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); });
+  const button = (text) => [...host.querySelectorAll("button")].find((b) => b.textContent === text || b.getAttribute("aria-label") === text);
+  const remove = async () => {
+    await act(async () => button("Folder options").click());
+    await act(async () => button("Remove from Sidebar").click());
+  };
+  await act(async () => host.querySelector("#navigation-tab-Folders").click());
+  await remove();
+  const notice = host.querySelector(".removal-notice");
+  assert.match(notice.textContent, /Removed ‘project’ from the sidebar\. Nothing was deleted\. Undo/);
+  assert.equal(button("Undo").getAttribute("aria-label"), "Undo: add ‘project’ back to the sidebar");
+  button("Dismiss").focus();
+  await act(async () => button("Dismiss").click());
+  assert.ok(!host.querySelector(".removal-notice"));
+  assert.equal(document.activeElement.id, "navigation-tab-Folders");
+
+  folder = "/project";
+  await act(async () => render());
+  await remove();
+  assert.ok(host.querySelector(".removal-notice"));
+  current = "/elsewhere/next.md";
+  await act(async () => render());
+  assert.ok(!host.querySelector(".removal-notice"), "opening another document moves on");
 });
 
 test("first listings show quiet progress and later checks stay out of the way", async (t) => {

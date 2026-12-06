@@ -650,6 +650,46 @@ test("where Bindars cannot update itself, the line shows only the version", asyn
   } finally { withoutUpdates.cleanup(); }
 });
 
+test("the automatic-update question sits under the Home version line and keeps keyboard focus there", async (t) => {
+  await installDom();
+  const calls = lineCalls();
+  const answers = [];
+  const updates = { ...lineUpdates(calls), askAutomatic: true, answerAutomatic: (turnOn) => answers.push(turnOn) };
+  const view = await renderLine({ updates });
+  try {
+    const group = view.host.querySelector('[role="group"]');
+    assert.ok(group, "the question is part of Home, not a floating card");
+    assert.equal(document.getElementById(group.getAttribute("aria-labelledby")).textContent, "Download updates automatically?");
+    assert.match(document.getElementById(group.getAttribute("aria-describedby")).textContent, /downloads new versions; you choose when to restart/);
+    assert.ok(view.host.firstElementChild.querySelector('button[aria-label="Check for Updates"]'), "the version line comes first");
+    const turnOn = lineButton(view.host, "Turn On");
+    turnOn.focus();
+    click(turnOn);
+    assert.deepEqual(answers, [true]);
+    view.render({ updates: { ...updates, askAutomatic: false } });
+    assert.ok(!view.host.querySelector('[role="group"]'));
+    assert.ok(document.activeElement === view.host.querySelector('button[aria-label="Check for Updates"]'),
+      "focus stays on the version line after the question leaves");
+  } finally { view.cleanup(); }
+
+  const declined = await renderLine({ updates, firstRun: true });
+  try {
+    click(lineButton(declined.host, "No Thanks"));
+    assert.deepEqual(answers, [true, false]);
+  } finally { declined.cleanup(); }
+
+  const unsupported = await renderLine({ updates: { ...updates, supported: false } });
+  try {
+    assert.ok(!unsupported.host.querySelector('[role="group"]'));
+  } finally { unsupported.cleanup(); }
+});
+
+test("the reader has no floating update question", () => {
+  const app = fs.readFileSync(path.join(__dirname, "../src/App.tsx"), "utf8");
+  assert.doesNotMatch(app, /UpdateQuestion/);
+  assert.match(app, /askAutomatic, answerAutomatic/);
+});
+
 // --- The toolbar pill ---
 
 function renderHeader(pillProps = {}) {

@@ -405,8 +405,14 @@ async function mountNotePanel(t) {
   };
   await render('/a.md');
   t.after(unmount);
+  // Recovery actions sit behind the panel's "Missing notes?" disclosure.
+  const missing = () => [...host.querySelectorAll('button')].find(button => button.textContent.trim() === 'Missing notes?');
+  const showRecovery = async () => {
+    if (missing()?.getAttribute('aria-expanded') === 'false') await act(async () => missing().click());
+  };
+  await showRecovery();
   return {
-    host, api: () => api, render, unmount,
+    host, api: () => api, render: async (path) => { await render(path); await showRecovery(); }, unmount,
     async click(label) {
       const button = [...host.querySelectorAll('button')].find(button =>
         button.getAttribute('aria-label') === label || button.textContent.trim() === label);

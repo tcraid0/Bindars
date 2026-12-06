@@ -18,34 +18,24 @@ import {
   prepareCatalogDocument,
   sameFileVersion,
 } from "../lib/document-catalog";
-import { boundOperation } from "../lib/bounded-operation";
 import { normalizeFileError } from "../lib/native-file-error";
 import {
   fileName,
   isRelativeDocumentPath,
+  parentPath,
   relativeDocumentPath,
   toPathIdentityKey,
 } from "../lib/paths";
+import { isStorageDeferred, StorageRequests } from "../lib/storage-requests";
 
 const PUBLISH_INTERVAL_MS = 250;
-const STORAGE_TIMEOUT_MS = 10_000;
+const RESUME_DELAY_MS = 100;
 
-// A timeout releases the indexer. The underlying OS request can still be
-// outstanding, so refreshes share its result until it actually settles.
-function indexRequest<T>(pending: Map<string, Promise<unknown>>, key: string, start: () => Promise<T>): Promise<T> {
-  const existing = pending.get(key);
-  if (existing) return existing as Promise<T>;
-  if (pending.size >= 8) return Promise.reject(new Error("Storage is busy. Retry when the location is available."));
-  const native = start();
-  const bounded = boundOperation(native, { timeoutMs: STORAGE_TIMEOUT_MS }).result.then(outcome => {
-    if (outcome.status === "fulfilled") return outcome.value;
-    if (outcome.status === "rejected") throw outcome.reason;
-    throw new Error("Storage did not respond. Retry when the location is available.");
-  });
-  pending.set(key, bounded);
-  const release = () => { pending.delete(key); };
-  void native.then(release, release);
-  return bounded;
+/** Reads are grouped by where they live, so one unresponsive location cannot hold every slot. */
+function readLocation(meta: WorkspaceFileMeta, folder: string): string {
+  if (meta.sources?.includes("folder")) return folder;
+  if (meta.sources?.includes("draft")) return "drafts";
+  return "dir:" + toPathIdentityKey(parentPath(meta.path));
 }
 const EMPTY: WorkspaceState = {
   rootPath: null,
@@ -74,8 +64,24 @@ export function useWorkspaceIndex(
   const [refresh, setRefresh] = useState(0);
   const entries = useRef(new Map<string, WorkspaceDocIndex>());
   const runId = useRef(0);
-  const listingRequests = useRef(new Map<string, Promise<unknown>>());
-  const bodyRequests = useRef(new Map<string, Promise<unknown>>());
+  // A late native result resumes indexing once, from what is already known:
+  // it neither relists nor retries a file that failed, so it cannot loop.
+  const [resume, setResume] = useState(0);
+  const resumeOnly = useRef(false);
+  const resumeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mounted = useRef(true);
+  const onLate = useCallback(() => {
+    if (!mounted.current || resumeTimer.current !== null) return;
+    resumeTimer.current = setTimeout(() => {
+      resumeTimer.current = null;
+      if (!mounted.current) return;
+      resumeOnly.current = true;
+      setResume((n) => n + 1);
+    }, RESUME_DELAY_MS);
+  }, []);
+  const storage = useRef<{ listings: StorageRequests; bodies: StorageRequests } | null>(null);
+  storage.current ??= { listings: new StorageRequests(onLate), bodies: new StorageRequests(onLate) };
+  const lastListings = useRef(new Map<string, PromiseSettledResult<unknown>>());
   const saveVersion = useRef(0);
   const savedVersions = useRef(new Map<string, number>());
   // Validated entries retained within the disk cache's bounds, oldest evicted
@@ -98,7 +104,10 @@ export function useWorkspaceIndex(
   } | null>(null);
   rootRef.current = rootPath;
   const recentPaths = JSON.stringify(recentFiles.map((f) => f.path).sort());
-  const reindex = useCallback(() => setRefresh((n) => n + 1), []);
+  const reindex = useCallback(() => {
+    resumeOnly.current = false;
+    setRefresh((n) => n + 1);
+  }, []);
   // On macOS a launch listing skips the Drafts folder until a draft exists;
   // this lists it anyway, which may raise the Documents access prompt. Once
   // asked, later runs keep listing so the focus recheck after the prompt
@@ -118,8 +127,12 @@ export function useWorkspaceIndex(
   }, [reindex]);
   useEffect(() => {
     // App's reconciliation lifecycle owns focus/resume signals.
+    mounted.current = true;
     return () => {
+      mounted.current = false;
       if (reconcileTimer.current !== null) clearTimeout(reconcileTimer.current);
+      if (resumeTimer.current !== null) clearTimeout(resumeTimer.current);
+      resumeTimer.current = null;
     };
   }, []);
 
@@ -207,6 +220,24 @@ export function useWorkspaceIndex(
     const active = () => !cancelled && id === runId.current;
     const savedAtStart = saveVersion.current;
     const force = forceDrafts.current;
+    const resuming = resumeOnly.current;
+    resumeOnly.current = false;
+    const { listings, bodies } = storage.current!;
+    const folderLocation = "folder:" + (rootPath ? toPathIdentityKey(rootPath) : "");
+    const usedListings = new Map<string, PromiseSettledResult<unknown>>();
+    // A resumed run reuses each listing's last outcome unless the late result
+    // is for that listing (or it is still outstanding).
+    const listing = <T,>(key: string, start: () => Promise<T>): Promise<T> => {
+      const last = lastListings.current.get(key);
+      const result = resuming && last && !listings.holds(key) && !(last.status === "rejected" && isStorageDeferred(last.reason))
+        ? (last.status === "fulfilled" ? Promise.resolve(last.value as T) : Promise.reject(last.reason))
+        : listings.request(key, key, start);
+      result.then(
+        (value) => usedListings.set(key, { status: "fulfilled", value }),
+        (reason) => usedListings.set(key, { status: "rejected", reason }),
+      );
+      return result;
+    };
     const lastKnown = [...entries.current.values()];
     const candidates = new Map(entries.current);
     const paths = JSON.parse(recentPaths) as string[];
@@ -240,7 +271,7 @@ export function useWorkspaceIndex(
     }));
     const run = async () => {
       // The disposable cache is read once per session, as candidates only.
-      cacheLoad.current ??= indexRequest(listingRequests.current, "cache", () => invoke<unknown>("load_search_cache"))
+      cacheLoad.current ??= listings.request("cache", "cache", () => invoke<unknown>("load_search_cache"))
         .then((cache) => {
           retainCachedDocuments(
             known.current,
@@ -258,18 +289,19 @@ export function useWorkspaceIndex(
           priorListing
             ? Promise.resolve(priorListing.folder)
             : rootPath
-              ? indexRequest(listingRequests.current, "folder:" + rootPath, () => invoke<Listing>("list_workspace_markdown_files", {
+              ? listing("folder:" + rootPath, () => invoke<Listing>("list_workspace_markdown_files", {
                   root: rootPath,
                   maxFiles: 5_000,
                 }))
               : Promise.resolve(EMPTY_LIST),
           priorListing
             ? Promise.resolve(priorListing.drafts)
-            : indexRequest(listingRequests.current, "drafts:" + force, () => invoke<Listing>("list_draft_documents", { force })),
-          indexRequest(listingRequests.current, "recent:" + recentPaths, () => invoke<WorkspaceFileMeta[]>("inspect_document_files", { paths })),
+            : listing("drafts:" + force, () => invoke<Listing>("list_draft_documents", { force })),
+          listing("recent:" + recentPaths, () => invoke<WorkspaceFileMeta[]>("inspect_document_files", { paths })),
           cacheLoad.current,
         ]);
       if (!active()) return;
+      lastListings.current = usedListings;
       for (const [path, doc] of known.current)
         if (!candidates.has(path)) candidates.set(path, doc);
       if (
@@ -379,11 +411,20 @@ export function useWorkspaceIndex(
               ? old
               : { ...old, ...meta },
           );
+        else if (
+          resuming && old && old.coverage !== "pending" && old.coverage !== "waiting" &&
+          old.size === meta.size && old.mtimeMs === meta.mtimeMs
+        )
+          // Only an explicit recheck retries a settled failure.
+          next.set(meta.path, { ...old, ...meta });
         else {
           next.set(meta.path, discoveredDocument(meta));
           pending.push(meta);
         }
       }
+      // Recent documents and Drafts are read first: a slow shared folder
+      // cannot hold back the documents in use.
+      pending.sort((a, b) => Number(a.sources?.includes("folder") === true) - Number(b.sources?.includes("folder") === true));
       entries.current = next;
       const base: WorkspaceState = {
         ...EMPTY,
@@ -414,6 +455,7 @@ export function useWorkspaceIndex(
       setState(prev => ({ ...base, indexedAt: sameRoot ? prev.indexedAt : null }));
       // Two readers let one slow volume coexist with local documents. Yield
       // between parses and publish completed work even if the other read stalls.
+      // A location that stops answering defers its remaining files as waiting.
       let cursor = 0;
       const readNext = async () => {
         while (active() && cursor < pending.length) {
@@ -423,7 +465,7 @@ export function useWorkspaceIndex(
           let doc: WorkspaceDocIndex;
           try {
             const key = JSON.stringify([meta.path, meta.size, meta.mtimeMs]);
-            const content = await indexRequest(bodyRequests.current, key,
+            const content = await bodies.request(key, readLocation(meta, folderLocation),
               () => invoke<string>("read_markdown_file", { path: meta.path }));
             if (!active()) return;
             doc = prepareCatalogDocument(meta, content);
@@ -463,7 +505,7 @@ export function useWorkspaceIndex(
       cancelled = true;
       clearTimeout(publishTimer);
     };
-  }, [rootPath, recentPaths, refresh, reindex]);
+  }, [rootPath, recentPaths, refresh, resume, reindex]);
   return {
     state,
     docs,

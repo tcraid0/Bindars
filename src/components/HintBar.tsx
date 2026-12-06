@@ -21,7 +21,7 @@ export function HintBar({ icon, text, dismissLabel, action, onDismiss, readerRef
     callback();
   };
   return (
-    <div ref={barRef} className={`hint-bar print-hide w-full shrink-0 flex flex-wrap items-center gap-3 text-xs text-text-muted border-b border-border${hiddenForSearch ? " invisible" : ""}`}>
+    <div ref={barRef} className={`hint-bar print-hide w-full shrink-0 ${hiddenForSearch ? "hidden" : "flex"} flex-wrap items-center gap-3 text-xs text-text-muted border-b border-border`}>
       <svg className="shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {icon}
       </svg>

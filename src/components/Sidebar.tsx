@@ -12,7 +12,7 @@ import { PathDetails } from "./PathDetails";
 import { READER_PANEL_WIDTHS } from "../lib/reader-panels";
 import { detectShortcutPlatform } from "../lib/shortcut-labels";
 import type { WelcomeRecovery } from "../lib/welcome-recovery";
-import { RecentRemovalNotice, type RecentRemovalRecovery } from "./RecentRemovalNotice";
+import { RecentRemovalNotice, RemovalNotice, type RecentRemovalRecovery } from "./RecentRemovalNotice";
 import { FolderIcon, ChevronRightIcon, SearchIcon } from "./icons";
 
 interface SidebarProps {
@@ -61,6 +61,11 @@ function SidebarComponent(props: SidebarProps) {
     setDirectory("");
     if (root) setRemoved(null);
   }, [root]);
+  // The folder's Undo belongs to where it was removed; opening another
+  // document moves on, so the notice does not stay behind indefinitely.
+  useEffect(() => {
+    setRemoved(null);
+  }, [props.currentFilePath]);
   useEffect(() => {
     setFolderLimit(100);
   }, [directory]);
@@ -281,19 +286,11 @@ function SidebarComponent(props: SidebarProps) {
                   Add Folder…
                 </button>}
                 {removed && (
-                  <div role="status" className="navigation-help">
-                    Removed ‘{fileName(removed)}’ from the sidebar. Nothing was
-                    deleted.{" "}
-                    <button
-                      onClick={() => {
-                        foldersTabRef.current?.focus();
-                        props.onRestoreFolder?.(removed);
-                        setRemoved(null);
-                      }}
-                    >
-                      Add Back
-                    </button>
-                  </div>
+                  <RemovalNotice message={`Removed ‘${fileName(removed)}’ from the sidebar. Nothing was deleted.`}
+                    title={removed} undoLabel={`Undo: add ‘${fileName(removed)}’ back to the sidebar`}
+                    onLeave={() => foldersTabRef.current?.focus()}
+                    onUndo={() => { props.onRestoreFolder?.(removed); setRemoved(null); }}
+                    onDismiss={() => setRemoved(null)} />
                 )}
                 {root && (
                   <>

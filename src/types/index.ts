@@ -238,7 +238,7 @@ export interface ScriptStats {
 }
 
 export interface WorkspaceDocIndex extends WorkspaceFileMeta {
-  coverage?: "pending" | "ready" | "partial" | "complexity" | "parse-error" | "missing" | "encoding" | "too-large" | "unreadable";
+  coverage?: "pending" | "waiting" | "ready" | "partial" | "complexity" | "parse-error" | "missing" | "encoding" | "too-large" | "unreadable";
   problem?: string;
   draftLabel?: string;
   title: string | null;

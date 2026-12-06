@@ -341,7 +341,7 @@ export function useUpdates(args: UseUpdatesArgs) {
   }, [macos]);
 
   // Keep the menu checkmark in step with the saved setting, including after a
-  // failed save (which reverts) and while the question card is still open.
+  // failed save (which reverts) and while the Home question is still open.
   useEffect(() => {
     if (!macos || !settingsLoaded) return;
     void emit("bindars://auto-check", autoCheck).catch(() => {});

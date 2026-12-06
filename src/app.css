@@ -2580,6 +2580,10 @@ body[data-printing] .print-hide {
 .navigation-help summary {
   cursor: pointer;
 }
+.navigation-help .removal-notice-dismiss {
+  text-decoration: none;
+  min-height: 0;
+}
 .document-location {
   overflow-wrap: anywhere;
 }
