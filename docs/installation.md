@@ -4,29 +4,32 @@
 
 ## macOS (Apple Silicon)
 
-Download [Bindars 1.8.2 for Mac](https://github.com/tcraid0/Bindars/releases/download/v1.8.2/Bindars_1.8.2_aarch64.dmg),
+Download [Bindars 1.9.0 for Mac](https://github.com/tcraid0/Bindars/releases/download/v1.9.0/Bindars_1.9.0_aarch64.dmg),
 open the DMG, and drag **Bindars** into **Applications**. Open Bindars from there;
 macOS may show its normal first-open confirmation for an internet download.
 Do not disable Gatekeeper or bypass a security block to install it.
 
 - Apple Silicon only; Intel Macs are not supported by this download.
-- Requires macOS 15.0 or newer. The signed app was tested interactively on
-  macOS 26.6.2. macOS 15 has automated source/build coverage; its signed-app GUI
-  behavior has not been verified.
-- Bindars 1.8.2 introduces no new document or annotation format.
+- Requires macOS 15.0 or newer. We tested the reader interactively on
+  macOS 26.6.2 with an isolated app identifier and verified the signature and
+  notarization of the distributed app and DMG. macOS 15 has automated source
+  and build coverage.
+- Bindars 1.9.0 introduces no new document or annotation format.
 - Clean-account, first-use folder-permission, and logout/shutdown tests remain
   pending. The release notes record the tested scope and known limitations.
 - At extreme interface zoom with the sidebar open, the reading pane can require
   horizontal scrolling. This existing behavior was reproduced at 300% in both
   1.6.3 and 1.6.4; Recent details stay within the window.
 
-The [release](https://github.com/tcraid0/Bindars/releases/tag/v1.8.2) includes
+The [release](https://github.com/tcraid0/Bindars/releases/tag/v1.9.0) includes
 `SHA256SUMS-macos.txt` for checking the download. Save it beside the DMG, open
 Terminal in that folder, and run:
 
 ```bash
-shasum -a 256 -c SHA256SUMS-macos.txt
+shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt
 ```
+
+Look for `Bindars_1.9.0_aarch64.dmg: OK` in the output.
 
 Notarization is Apple's automated security check, not a Mac App Store review.
 
@@ -38,11 +41,10 @@ and replace it in Applications with the copy from the new DMG. You can still
 update this way later. Back up your documents and [Bindars data](recovery-and-privacy.md)
 before upgrading.
 
-In a version with in-app updates, choose **Bindars → Check for Updates…** any
-time. When Bindars finds an update, it downloads it from GitHub in the
-background and shows **Restart to Update** in the toolbar; choosing it finishes
-the update. If you're running Bindars from the DMG, move it to Applications to
-update from inside the app.
+In 1.8.x, choose **Bindars → Check for Updates…**, then **Install and Restart**.
+In 1.9.0, the same menu command downloads an available update in the background.
+Choose **Restart to Update** in the toolbar when the download finishes. If
+you're running Bindars from the DMG, move it to Applications to update it.
 
 Automatic checks are off by default. From the second launch on, Home asks
 once, under its version line, whether to check about once a day and download
