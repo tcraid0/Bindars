@@ -1,6 +1,6 @@
 [package]
 name = "bindars"
-version = "1.8.2"
+version = "1.9.0"
 description = "Read markdown beautifully"
 authors = ["Thomas Coffman"]
 license = "MIT"
