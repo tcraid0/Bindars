@@ -3,6 +3,7 @@ import { MAX_WORKSPACE_BODY_CHARS } from "./workspace-limits";
 import type { WorkspaceDocIndex, WorkspaceFileMeta } from "../types";
 import { tryBuildWorkspaceDoc } from "./workspace-index";
 import { normalizeFileError } from "./native-file-error";
+import { isStorageDeferred } from "./storage-requests";
 
 export function discoveredDocument(meta: WorkspaceFileMeta): WorkspaceDocIndex {
   return {
@@ -54,6 +55,10 @@ export function failedCatalogDocument(
   meta: WorkspaceFileMeta,
   error: unknown,
 ): WorkspaceDocIndex {
+  // Its location has not answered yet: the file keeps its name in search and
+  // is read when the location responds, without being called unreadable.
+  if (isStorageDeferred(error))
+    return { ...discoveredDocument(meta), coverage: "waiting", problem: "Waiting for this location to respond. Search adds this document when it does." };
   const failure = normalizeFileError(
     error,
     "Couldn't read this file. Try again, or check that it's still there.",

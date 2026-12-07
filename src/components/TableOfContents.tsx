@@ -67,7 +67,7 @@ const TOCItem = memo(function TOCItem({
         aria-current={isActive ? "location" : undefined}
         onClick={() => onClick?.(heading.id)}
         // The list's left border is a rail; the current item marks it with a short accent segment.
-        className={`w-full -ml-px text-left py-1.5 pr-2 text-[13px] leading-snug rounded-r-control transition-colors duration-200 hover:text-text-primary ${
+        className={`w-full -ml-px text-left py-1.5 pr-7 text-[13px] leading-snug rounded-r-control transition-colors duration-200 hover:text-text-primary ${
           indentByLevel[heading.level] || "pl-3.5"
         } ${
           isActive

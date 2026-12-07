@@ -683,7 +683,7 @@ test('Home and sidebar share explicit removal, restore Search membership, and pr
   click([...document.querySelectorAll('button')].find(b => b.textContent === 'Close'));
   await app.open('/fixture/D.md');
   const order = [...sidebar.querySelectorAll('[data-path]')].map(row => row.dataset.path);
-  const addBack = [...sidebar.querySelectorAll('.recent-removal-notice button')].find(b => b.textContent === 'Add Back');
+  const addBack = [...sidebar.querySelectorAll('.recent-removal-notice button')].find(b => b.textContent === 'Undo');
   addBack.focus(); click(addBack);
   await until(() => assert.ok(sidebar.querySelector('.recent-removal-notice') === null));
   assert.equal(document.activeElement.getAttribute('role'), 'tabpanel');
@@ -701,7 +701,7 @@ test('restoring an unavailable Recent entry clears its error recovery and does n
   click(app.host().querySelector('[aria-label$="from Recent"]'));
   assert.ok(app.host().querySelector('.recent-removal-notice'));
   const before = app.opened.length;
-  click([...app.host().querySelectorAll('.recent-removal-notice button')].find(b => b.textContent === 'Add Back'));
+  click([...app.host().querySelectorAll('.recent-removal-notice button')].find(b => b.textContent === 'Undo'));
   await until(() => assert.ok(app.host().querySelector('[data-path]')));
   assert.equal(app.opened.length, before);
   assert.ok(app.host().querySelector('[aria-label="Retry opening missing.md"]') === null);
@@ -722,7 +722,7 @@ test('reopening the still-current document clears its explicit removal and recor
 });
 
 for (const timing of ['before the scroll-save delay', 'after the scroll-save delay', 'after immediately leaving the removed document']) {
-  test(`Add Back keeps the latest reading section ${timing}`, async t => {
+  test(`Undo keeps the latest reading section ${timing}`, async t => {
     const leaveBeforeRestore = timing === 'after immediately leaving the removed document';
     const app = await mount(t, { recentFiles: [{ path: '/fixture/A.md', name: 'A.md', openedAt: 1, lastHeadingId: 'amd' }] });
     click(app.host().querySelector('[aria-label="Sidebar"]'));
@@ -738,7 +738,7 @@ for (const timing of ['before the scroll-save delay', 'after the scroll-save del
     assert.equal(app.host().querySelector('[aria-label="Contents"] [aria-current="location"]').textContent, 'Second');
     if (timing === 'after the scroll-save delay') await act(async () => new Promise(resolve => setTimeout(resolve, 1600)));
     if (leaveBeforeRestore) await app.open('/fixture/B.md');
-    await act(async () => click([...sidebar.querySelectorAll('.recent-removal-notice button')].find(b => b.textContent === 'Add Back')));
+    await act(async () => click([...sidebar.querySelectorAll('.recent-removal-notice button')].find(b => b.textContent === 'Undo')));
     await until(() => assert.deepEqual(app.settings['recent-files'].files.find(f => f.path === original.path), { ...original, lastHeadingId: 'second' }));
     if (!leaveBeforeRestore) {
       app.scrolled.length = 0;
@@ -748,7 +748,7 @@ for (const timing of ['before the scroll-save delay', 'after the scroll-save del
   });
 }
 
-for (const action of ['remove', 'Dismiss', 'Add Back']) {
+for (const action of ['remove', 'Dismiss', 'Undo']) {
   test(`unrelated Recent ${action} keeps the current section's original save deadline`, async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     t.after(() => t.mock.timers.reset());
@@ -774,7 +774,7 @@ for (const action of ['remove', 'Dismiss', 'Add Back']) {
     await act(async () => t.mock.timers.tick(1000));
     await act(async () => {
       if (action === 'remove') removeOther();
-      else click([...sidebar.querySelectorAll('.recent-removal-notice button')].find(b => b.textContent === action));
+      else click([...sidebar.querySelectorAll('.recent-removal-notice button')].find(b => b.textContent === action || b.getAttribute('aria-label') === action));
     });
     await act(async () => t.mock.timers.tick(499));
     assert.deepEqual(current(), original, 'the pending section is not saved early');

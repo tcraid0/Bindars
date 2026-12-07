@@ -15,6 +15,8 @@ interface SearchState {
   matchCount: number;
   currentIndex: number;
   limited: boolean;
+  /** Counts begin at an opened passage rather than the document top. */
+  windowed: boolean;
 }
 
 interface UseSearchResult {
@@ -22,6 +24,7 @@ interface UseSearchResult {
   matchCount: number;
   currentIndex: number;
   limited: boolean;
+  windowed: boolean;
   setQuery: (q: string) => void;
   next: () => void;
   previous: () => void;
@@ -141,6 +144,7 @@ export function useSearch(contentRef: React.RefObject<HTMLElement | null>, reduc
     matchCount: 0,
     currentIndex: -1,
     limited: false,
+    windowed: false,
   });
 
   const matchesRef = useRef<HTMLElement[][]>([]);
@@ -163,7 +167,7 @@ export function useSearch(contentRef: React.RefObject<HTMLElement | null>, reduc
       const container = contentRef.current;
       if (!container) {
         matchesRef.current = [];
-        setState({ query, matchCount: 0, currentIndex: -1, limited: false });
+        setState({ query, matchCount: 0, currentIndex: -1, limited: false, windowed: false });
         return;
       }
 
@@ -189,7 +193,7 @@ export function useSearch(contentRef: React.RefObject<HTMLElement | null>, reduc
       if (currentIndex >= 0) {
         setActiveMatch(matches, currentIndex, -1, reducedMotionRef.current, !refresh);
       }
-      setState({ query, matchCount: matches.length, currentIndex, limited });
+      setState({ query, matchCount: matches.length, currentIndex, limited, windowed: !!start });
     },
     [contentRef],
   );
@@ -218,7 +222,7 @@ export function useSearch(contentRef: React.RefObject<HTMLElement | null>, reduc
     // match. Identical passages are distinct; an unresolved target paints none.
     const runs = collectSearchRuns(container);
     const block = findPassageRun(runs, passage);
-    if (!block) { matchesRef.current = []; setState({ query: "", matchCount: 0, currentIndex: -1, limited: false }); return false; }
+    if (!block) { matchesRef.current = []; setState({ query: "", matchCount: 0, currentIndex: -1, limited: false, windowed: false }); return false; }
     let result = paintSearchRuns(runs, passage.phrase);
     let target = result.byRun.get(block)?.[passage.matchOccurrence];
     if (!target && result.limited) {
@@ -236,13 +240,13 @@ export function useSearch(contentRef: React.RefObject<HTMLElement | null>, reduc
       clearSearchHighlights(container);
       matchesRef.current = [];
       passageWindowRef.current = null;
-      setState({ query: "", matchCount: 0, currentIndex: -1, limited: false });
+      setState({ query: "", matchCount: 0, currentIndex: -1, limited: false, windowed: false });
       return false;
     }
     const index = matches.indexOf(target);
     matchesRef.current = matches;
     setActiveMatch(matches, index, -1, reducedMotionRef.current);
-    setState({ query: passage.phrase, matchCount: matches.length, currentIndex: index, limited });
+    setState({ query: passage.phrase, matchCount: matches.length, currentIndex: index, limited, windowed: passageWindowRef.current !== null });
     return true;
   }, [cancelPendingWork, contentRef]);
 
@@ -310,6 +314,7 @@ export function useSearch(contentRef: React.RefObject<HTMLElement | null>, reduc
     matchCount: state.matchCount,
     currentIndex: state.currentIndex,
     limited: state.limited,
+    windowed: state.windowed,
     setQuery,
     next,
     previous,

@@ -114,6 +114,12 @@ export const AnnotationsPanel = memo(function AnnotationsPanel({
 }: AnnotationsPanelProps) {
   const isMac = detectShortcutPlatform() === "macos";
   const [recoveryRecord, setRecoveryRecord] = useState<unknown>(null);
+  // Recovery tools are rare: one discoverable control holds them, so healthy
+  // notes come first. Actual problems still show as alerts above.
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const recoveryId = useId();
+  const canRestore = !!filePath && !!onRestoreRecord;
+  const recoveryActions = !!onFindNotes || canRestore;
   const [restoring, setRestoring] = useState(false);
   const restoreBusy = useRef(false);
   const [exporting, setExporting] = useState(false);
@@ -338,19 +344,8 @@ export const AnnotationsPanel = memo(function AnnotationsPanel({
         </div>
       </div>
 
-      {filePath && onRestoreRecord && <button type="button" disabled={!annotationsReady || mutationsDisabled || restoring}
-        className="mx-4 mb-3 text-xs text-accent-text underline" onClick={() => void restoreRecovery()}>Restore recovery copy</button>}
-      <ConfirmDialog visible={recoveryRecord !== null} title="Restore highlights & notes?"
-        message="Replace this document's current highlights, notes, and bookmarks with the recovery copy? The copy itself will be kept."
-        confirmLabel="Restore highlights & notes" cancelLabel="Cancel" initialFocus="cancel"
-        onConfirm={() => {
-          try { if (recoveryRecord) onRestoreRecord?.(recoveryRecord); }
-          finally { finishRecovery(); }
-        }}
-        onCancel={finishRecovery} onDismiss={finishRecovery} />
       {saving && <p className="px-4 pb-2 text-xs text-text-muted" role="status">Saving highlights and notes...</p>}
       {dataWarning && <p className="px-4 pb-2 text-xs text-text-muted" role="alert">{dataWarning}</p>}
-      <button className="navigation-action" onClick={onFindNotes}>Reconnect notes…</button>
       {loadError && (
         <div className="mx-4 mb-3 rounded-surface border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger" role="alert">
           <p>{loadError}</p>
@@ -391,9 +386,10 @@ export const AnnotationsPanel = memo(function AnnotationsPanel({
       )}
 
       {annotationsReady && !hasContent && (
-        <p className="px-4 text-sm text-text-muted">
-          No highlights or notes yet. Select text and choose a color or Note. You can also bookmark a heading in Contents.
-        </p>
+        <div className="px-4 mb-3 text-sm text-text-muted">
+          <p className="text-text-secondary">Select text in the document to highlight it or add a note.</p>
+          <p className="mt-1">You can also bookmark a heading in Contents.</p>
+        </div>
       )}
 
       {bookmarks.length > 0 && (
@@ -526,6 +522,47 @@ export const AnnotationsPanel = memo(function AnnotationsPanel({
           </ul>
         </div>
       )}
+
+      {recoveryActions && (
+        <div className="px-4 mb-4">
+          <button type="button" aria-expanded={recoveryOpen} aria-controls={recoveryId}
+            onClick={() => setRecoveryOpen((open) => !open)}
+            className="flex items-center gap-1 -ml-1 px-1 py-0.5 rounded-control text-xs text-text-muted hover:text-text-primary hover:bg-bg-hover">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+              className={`transition-transform duration-120 ${recoveryOpen ? "rotate-90" : ""}`}>
+              <polyline points="9 6 15 12 9 18" />
+            </svg>
+            Missing notes?
+          </button>
+          {recoveryOpen && (
+            <div id={recoveryId} className="mt-1 pl-4 text-xs text-text-muted space-y-2">
+              {onFindNotes && (
+                <div>
+                  <p>Moved or renamed this document? Bring its notes over from the old location.</p>
+                  <button type="button" className="mt-0.5 text-accent-text hover:underline" onClick={onFindNotes}>Reconnect notes…</button>
+                </div>
+              )}
+              {canRestore && (
+                <div>
+                  <p>Saved a recovery copy when quitting? Restore this document’s highlights and notes from it.</p>
+                  <button type="button" disabled={!annotationsReady || mutationsDisabled || restoring}
+                    className="mt-0.5 text-accent-text hover:underline disabled:opacity-50 disabled:no-underline"
+                    onClick={() => void restoreRecovery()}>Restore recovery copy</button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {/* After its opener, so the opener is enabled again before focus returns to it. */}
+      <ConfirmDialog visible={recoveryRecord !== null} title="Restore highlights & notes?"
+        message="Replace this document's current highlights, notes, and bookmarks with the recovery copy? The copy itself will be kept."
+        confirmLabel="Restore highlights & notes" cancelLabel="Cancel" initialFocus="cancel"
+        onConfirm={() => {
+          try { if (recoveryRecord) onRestoreRecord?.(recoveryRecord); }
+          finally { finishRecovery(); }
+        }}
+        onCancel={finishRecovery} onDismiss={finishRecovery} />
     </aside>
   );
 });

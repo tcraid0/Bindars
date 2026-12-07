@@ -3672,7 +3672,7 @@ Project: https://github.com/rust-phf/rust-phf
 License-text: available
 License-document-ref: sha256:ec5d7c32366268f1c8c110c2db8dc745dadc8f35a99a44c6ec3c7ed31b61413a
 
-Package-ID: cargo:pin-project-lite@0.2.18
+Package-ID: cargo:pin-project-lite@0.2.19
 License: Apache-2.0 OR MIT
 Distribution-class: runtime-linked
 Disposition: packaged-license-document
@@ -4352,7 +4352,7 @@ License-text: available
 License-document-ref: sha256:4031faf6212ee74481b2597dc84fb61568d6a732480c3efdf317f2ac83d330b4
 License-document-ref: sha256:e8541ea93f027a6c2cf077362f74492bdf0bb8354f63029962d84f1c130937a4
 
-Package-ID: cargo:sha2@0.11.2
+Package-ID: cargo:sha2@0.11.3
 License: MIT OR Apache-2.0
 Distribution-class: inventory-only
 Disposition: packaged-license-document
@@ -7539,7 +7539,7 @@ Project: wooorm/devlop
 License-text: available
 License-document-ref: sha256:189cbd7c4b2289a2fae63d7038486b9a79a908d0230d28be2ac949f758e4c602
 
-Package-ID: npm:dompurify@3.4.17
+Package-ID: npm:dompurify@3.5.1
 License: (MPL-2.0 OR Apache-2.0)
 Distribution-class: runtime-dependency
 Disposition: packaged-license-document
@@ -11599,7 +11599,7 @@ License-Document-End: sha256:27480f391bd92f66f0261466abd9456bcd58a7d8552955af6d2
 --------------------------------------------------------------------------------
 
 License-Document: sha256:283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b
-Applies-to: cargo:embed_plist@1.2.2, cargo:ndk-sys@0.6.0+11769913, cargo:ndk@0.9.0, cargo:serialize-to-javascript-impl@0.1.2, cargo:serialize-to-javascript@0.1.2, cargo:siphasher@1.0.4, cargo:tinyvec@1.13.3, cargo:utf8_iter@1.1.0, cargo:utf_types@1.0.0, cargo:zeroize@1.9.2, npm:@chevrotain/types@11.1.2, npm:dompurify@3.4.17
+Applies-to: cargo:embed_plist@1.2.2, cargo:ndk-sys@0.6.0+11769913, cargo:ndk@0.9.0, cargo:serialize-to-javascript-impl@0.1.2, cargo:serialize-to-javascript@0.1.2, cargo:siphasher@1.0.4, cargo:tinyvec@1.13.3, cargo:utf8_iter@1.1.0, cargo:utf_types@1.0.0, cargo:zeroize@1.9.2, npm:@chevrotain/types@11.1.2, npm:dompurify@3.5.1
 Source-files: LICENSE, LICENSE-APACHE, LICENSE-APACHE.md, LICENSE.txt, https://github.com/rust-mobile/ndk/blob/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-APACHE
 
 Apache License
@@ -12512,7 +12512,7 @@ License-Document-End: sha256:2ff8d973431258f88429889a3a2358d66b167bd3e64764ec88f
 --------------------------------------------------------------------------------
 
 License-Document: sha256:30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652
-Applies-to: cargo:adler2@2.0.1, cargo:ambient-authority@0.0.2, cargo:anyhow@1.0.105, cargo:async-channel@2.5.0, cargo:async-executor@1.14.1, cargo:async-io@2.6.0, cargo:async-lock@3.5.0, cargo:async-process@2.5.0, cargo:async-recursion@1.2.0, cargo:async-signal@0.2.14, cargo:async-task@4.7.1, cargo:async-trait@0.1.92, cargo:atomic-waker@1.1.2, cargo:blocking@1.7.0, cargo:camino@1.2.6, cargo:cap-fs-ext@4.0.3, cargo:cap-primitives@4.0.3, cargo:cap-std@4.0.3, cargo:cargo-platform@0.1.9, cargo:cargo_metadata@0.19.2, cargo:concurrent-queue@2.5.0, cargo:displaydoc@0.2.7, cargo:dtoa@1.0.11, cargo:dyn-clone@1.0.20, cargo:endi@1.1.1, cargo:erased-serde@0.4.11, cargo:event-listener-strategy@0.5.4, cargo:event-listener@5.4.2, cargo:fastrand@2.5.0, cargo:fs-set-times@0.20.3, cargo:futures-lite@2.6.1, cargo:hermit-abi@0.5.3, cargo:io-extras@0.19.0, cargo:io-lifetimes@2.0.4, cargo:io-lifetimes@3.0.1, cargo:itoa@1.0.19, cargo:linux-raw-sys@0.12.1, cargo:num_enum@0.7.6, cargo:num_enum_derive@0.7.6, cargo:once_cell@1.21.4, cargo:ordered-stream@0.2.0, cargo:parking@2.2.1, cargo:pin-project-lite@0.2.18, cargo:piper@0.2.5, cargo:polling@3.11.0, cargo:portable-atomic-util@0.2.8, cargo:portable-atomic@1.15.0, cargo:proc-macro-crate@1.3.1, cargo:proc-macro-crate@2.0.2, cargo:proc-macro-crate@3.5.0, cargo:proc-macro2@1.0.107, cargo:quote@1.0.47, cargo:ref-cast-impl@1.0.27, cargo:ref-cast@1.0.27, cargo:rustc-hash@2.1.3, cargo:rustix-linux-procfs@0.1.1, cargo:rustix@1.1.6, cargo:rustversion@1.0.23, cargo:semver@1.0.28, cargo:serde-untagged@0.1.9, cargo:serde@1.0.229, cargo:serde_core@1.0.229, cargo:serde_derive@1.0.229, cargo:serde_derive_internals@0.29.1, cargo:serde_json@1.0.154, cargo:serde_repr@0.1.21, cargo:servo_arc@0.4.3, cargo:servo_arc@0.5.0, cargo:syn@1.0.109, cargo:syn@2.0.119, cargo:syn@3.0.10, cargo:system-deps@6.2.2, cargo:thiserror-impl@1.0.69, cargo:thiserror-impl@2.0.21, cargo:thiserror@1.0.69, cargo:thiserror@2.0.21, cargo:typeid@1.0.3, cargo:unicode-ident@1.0.27, cargo:wasi@0.11.1+wasi-snapshot-preview1, cargo:wasip2@1.0.4+wasi-0.2.12, cargo:wasm-streams@0.5.0, cargo:wit-bindgen@0.57.1, cargo:x11-dl@2.21.0, cargo:x11@2.21.0, cargo:zmij@1.0.23, cargo:zvariant_utils@4.2.0
+Applies-to: cargo:adler2@2.0.1, cargo:ambient-authority@0.0.2, cargo:anyhow@1.0.105, cargo:async-channel@2.5.0, cargo:async-executor@1.14.1, cargo:async-io@2.6.0, cargo:async-lock@3.5.0, cargo:async-process@2.5.0, cargo:async-recursion@1.2.0, cargo:async-signal@0.2.14, cargo:async-task@4.7.1, cargo:async-trait@0.1.92, cargo:atomic-waker@1.1.2, cargo:blocking@1.7.0, cargo:camino@1.2.6, cargo:cap-fs-ext@4.0.3, cargo:cap-primitives@4.0.3, cargo:cap-std@4.0.3, cargo:cargo-platform@0.1.9, cargo:cargo_metadata@0.19.2, cargo:concurrent-queue@2.5.0, cargo:displaydoc@0.2.7, cargo:dtoa@1.0.11, cargo:dyn-clone@1.0.20, cargo:endi@1.1.1, cargo:erased-serde@0.4.11, cargo:event-listener-strategy@0.5.4, cargo:event-listener@5.4.2, cargo:fastrand@2.5.0, cargo:fs-set-times@0.20.3, cargo:futures-lite@2.6.1, cargo:hermit-abi@0.5.3, cargo:io-extras@0.19.0, cargo:io-lifetimes@2.0.4, cargo:io-lifetimes@3.0.1, cargo:itoa@1.0.19, cargo:linux-raw-sys@0.12.1, cargo:num_enum@0.7.6, cargo:num_enum_derive@0.7.6, cargo:once_cell@1.21.4, cargo:ordered-stream@0.2.0, cargo:parking@2.2.1, cargo:pin-project-lite@0.2.19, cargo:piper@0.2.5, cargo:polling@3.11.0, cargo:portable-atomic-util@0.2.8, cargo:portable-atomic@1.15.0, cargo:proc-macro-crate@1.3.1, cargo:proc-macro-crate@2.0.2, cargo:proc-macro-crate@3.5.0, cargo:proc-macro2@1.0.107, cargo:quote@1.0.47, cargo:ref-cast-impl@1.0.27, cargo:ref-cast@1.0.27, cargo:rustc-hash@2.1.3, cargo:rustix-linux-procfs@0.1.1, cargo:rustix@1.1.6, cargo:rustversion@1.0.23, cargo:semver@1.0.28, cargo:serde-untagged@0.1.9, cargo:serde@1.0.229, cargo:serde_core@1.0.229, cargo:serde_derive@1.0.229, cargo:serde_derive_internals@0.29.1, cargo:serde_json@1.0.154, cargo:serde_repr@0.1.21, cargo:servo_arc@0.4.3, cargo:servo_arc@0.5.0, cargo:syn@1.0.109, cargo:syn@2.0.119, cargo:syn@3.0.10, cargo:system-deps@6.2.2, cargo:thiserror-impl@1.0.69, cargo:thiserror-impl@2.0.21, cargo:thiserror@1.0.69, cargo:thiserror@2.0.21, cargo:typeid@1.0.3, cargo:unicode-ident@1.0.27, cargo:wasi@0.11.1+wasi-snapshot-preview1, cargo:wasip2@1.0.4+wasi-0.2.12, cargo:wasm-streams@0.5.0, cargo:wit-bindgen@0.57.1, cargo:x11-dl@2.21.0, cargo:x11@2.21.0, cargo:zmij@1.0.23, cargo:zvariant_utils@4.2.0
 Source-files: LICENSE, LICENSE-MIT
 
 Permission is hereby granted, free of charge, to any
@@ -14445,7 +14445,7 @@ License-Document-End: sha256:4b2af3889ac2bda608aaec4d0ce8fa277c6338fa293b1925e11
 --------------------------------------------------------------------------------
 
 License-Document: sha256:4b89d4518bd135ab4ee154a7bce722246b57a98c3d7efc1a09409898160c2bd1
-Applies-to: cargo:cssparser-macros@0.7.1, cargo:cssparser@0.37.0, cargo:cssparser@0.38.0, cargo:dtoa-short@0.3.5, npm:dompurify@3.4.17
+Applies-to: cargo:cssparser-macros@0.7.1, cargo:cssparser@0.37.0, cargo:cssparser@0.38.0, cargo:dtoa-short@0.3.5, npm:dompurify@3.5.1
 Source-files: LICENSE, LICENSE-MPL
 
 Mozilla Public License Version 2.0
@@ -14856,7 +14856,7 @@ License-Document-End: sha256:4be46afa7981dcef58b82523ff2d5f203fd93fd32cc596d5983
 --------------------------------------------------------------------------------
 
 License-Document: sha256:4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe
-Applies-to: cargo:fdeflate@0.3.7, cargo:field-offset@0.3.6, cargo:miniz_oxide@0.8.9, cargo:miniz_oxide@0.9.1, cargo:num-conv@0.2.2, cargo:pin-project-lite@0.2.18, cargo:portable-atomic-util@0.2.8, cargo:portable-atomic@1.15.0, cargo:raw-window-handle@0.6.2, cargo:sync_wrapper@1.0.2, cargo:tauri-build@2.7.6, cargo:tauri-codegen@2.7.6, cargo:tauri-macros@2.7.6, cargo:tauri-plugin-dialog@2.8.4, cargo:tauri-plugin-fs@2.7.1, cargo:tauri-plugin-log@2.10.2, cargo:tauri-plugin-opener@2.7.3, cargo:tauri-plugin-updater@2.14.1, cargo:tauri-plugin-window-state@2.5.0, cargo:tauri-runtime-wry@2.12.5, cargo:tauri-runtime@2.12.4, cargo:tauri-utils@2.10.4, cargo:tauri@2.12.7, cargo:time-core@0.1.9, cargo:time-macros@0.2.32, cargo:time@0.3.55, npm:@tauri-apps/api@2.12.5, npm:@tauri-apps/plugin-dialog@2.8.4, npm:@tauri-apps/plugin-opener@2.7.3
+Applies-to: cargo:fdeflate@0.3.7, cargo:field-offset@0.3.6, cargo:miniz_oxide@0.8.9, cargo:miniz_oxide@0.9.1, cargo:num-conv@0.2.2, cargo:pin-project-lite@0.2.19, cargo:portable-atomic-util@0.2.8, cargo:portable-atomic@1.15.0, cargo:raw-window-handle@0.6.2, cargo:sync_wrapper@1.0.2, cargo:tauri-build@2.7.6, cargo:tauri-codegen@2.7.6, cargo:tauri-macros@2.7.6, cargo:tauri-plugin-dialog@2.8.4, cargo:tauri-plugin-fs@2.7.1, cargo:tauri-plugin-log@2.10.2, cargo:tauri-plugin-opener@2.7.3, cargo:tauri-plugin-updater@2.14.1, cargo:tauri-plugin-window-state@2.5.0, cargo:tauri-runtime-wry@2.12.5, cargo:tauri-runtime@2.12.4, cargo:tauri-utils@2.10.4, cargo:tauri@2.12.7, cargo:time-core@0.1.9, cargo:time-macros@0.2.32, cargo:time@0.3.55, npm:@tauri-apps/api@2.12.5, npm:@tauri-apps/plugin-dialog@2.8.4, npm:@tauri-apps/plugin-opener@2.7.3
 Source-files: LICENSE, LICENSE-APACHE, LICENSE-APACHE-2.0, LICENSE-APACHE.md, LICENSE-Apache, LICENSE_APACHE-2.0
 
 Apache License
@@ -15351,7 +15351,7 @@ License-Document-End: sha256:51f778ffff2c0705f0392f4202c932c7c93124850ced31abb7e
 --------------------------------------------------------------------------------
 
 License-Document: sha256:535a6aa345e8622e7a5cfd384e0c812d67f9c8f8f49f8b8369565fcb98c547fe
-Applies-to: cargo:sha2@0.11.2
+Applies-to: cargo:sha2@0.11.3
 Source-files: LICENSE-MIT
 
 Copyright (c) 2016-2026 The RustCrypto Project Developers
@@ -30175,7 +30175,7 @@ License-Document-End: sha256:e7d622e4783e8c97aba7ddccb4469d7b495d550e95b9dc7b2e2
 --------------------------------------------------------------------------------
 
 License-Document: sha256:e8541ea93f027a6c2cf077362f74492bdf0bb8354f63029962d84f1c130937a4
-Applies-to: cargo:block-buffer@0.10.4, cargo:block-buffer@0.12.1, cargo:const-oid@0.10.3, cargo:cpufeatures@0.2.17, cargo:cpufeatures@0.3.1, cargo:crypto-common@0.1.7, cargo:crypto-common@0.2.2, cargo:digest@0.10.7, cargo:digest@0.11.3, cargo:hybrid-array@0.4.15, cargo:sha2@0.10.9, cargo:sha2@0.11.2
+Applies-to: cargo:block-buffer@0.10.4, cargo:block-buffer@0.12.1, cargo:const-oid@0.10.3, cargo:cpufeatures@0.2.17, cargo:cpufeatures@0.3.1, cargo:crypto-common@0.1.7, cargo:crypto-common@0.2.2, cargo:digest@0.10.7, cargo:digest@0.11.3, cargo:hybrid-array@0.4.15, cargo:sha2@0.10.9, cargo:sha2@0.11.3
 Source-files: LICENSE-APACHE
 
 Apache License

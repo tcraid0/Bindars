@@ -98,6 +98,11 @@ test('the annotations panel restore confirmation is portalled outside its inert 
     loadError: null, saveError: null, canRetrySave: false, highlights: [], bookmarks: [], onRetryLoad: noop, onRetrySave: noop,
     onRemoveHighlight: noop, onUpdateHighlight: noop, onClickHighlight: noop, onClickBookmark: noop, onClose: noop, fileName: 'document.md', headings: [] };
   await act(async () => root.render(React.createElement(ToastProvider, null, React.createElement(AnnotationsPanel, props))));
+  const missing = [...host.querySelectorAll('button')].find(b => b.textContent.trim() === 'Missing notes?');
+  assert.equal(missing.getAttribute('aria-expanded'), 'false');
+  await act(async () => missing.click());
+  assert.equal(missing.getAttribute('aria-expanded'), 'true');
+  assert.ok(document.getElementById(missing.getAttribute('aria-controls')));
   const opener = [...host.querySelectorAll('button')].find(b => b.textContent === 'Restore recovery copy'); opener.focus();
   await act(async () => { opener.click(); await new Promise(setImmediate); });
   const dialog = document.querySelector('#dialog-root [role=dialog]');

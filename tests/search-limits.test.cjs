@@ -14,6 +14,10 @@ const { collectText, rangeForOffsets } = require('../.tmp/workspace-tests/src/li
 const { wrapRange, clearAnnotationHighlights } = require('../.tmp/workspace-tests/src/lib/text-anchoring.js');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const noOpen = () => false;
+const status = host => {
+  const live = host.querySelector('[aria-live]');
+  return { visible: live.querySelector('[aria-hidden]')?.textContent ?? live.textContent, spoken: live.querySelector('.sr-only')?.textContent ?? '' };
+};
 const marks = el => [...el.querySelectorAll('mark.search-highlight, mark.search-highlight-active')];
 
 async function mount(t, content) {
@@ -63,7 +67,8 @@ for (const count of [10000, 20000]) {
     assert.equal(v.search.matchCount, MAX_SEARCH_MATCHES);
     assert.equal(v.search.limited, true);
     assert.equal(marks(v.article).length, MAX_SEARCH_MATCHES);
-    assert.match(v.host.querySelector('[aria-live]').textContent, /1 of 1000 shown · Refine search/);
+    assert.equal(status(v.host).visible, '1 of 1,000+');
+    assert.equal(status(v.host).spoken, 'Match 1 of the first 1,000 shown. Refine search to see the rest.');
     assert.equal(v.article.textContent, content);
     await v.move('previous');
     assert.equal(v.search.currentIndex, MAX_SEARCH_MATCHES - 1);
@@ -86,9 +91,16 @@ for (const count of [10000, 20000]) {
 test('the exact match ceiling is a complete count; a later block makes it limited', async t => {
   const v = await mount(t, 'a x '.repeat(MAX_SEARCH_MATCHES));
   await v.find('a'); assert.equal(v.search.limited, false);
-  assert.equal(v.host.querySelector('[aria-live]').textContent, '1 of 1000');
+  assert.equal(v.host.querySelector('[aria-live]').textContent, '1 of 1,000');
+  const bar = v.host.querySelector('.search-bar'), layout = bar.className;
   await v.update({ content: 'a x '.repeat(MAX_SEARCH_MATCHES) + '\n\na' });
   await v.find('a'); assert.equal(v.search.limited, true);
+  assert.equal(status(v.host).visible, '1 of 1,000+');
+  // Crossing the cap changes only the short count, never where the bar sits.
+  assert.ok(v.host.querySelector('.search-bar') === bar);
+  assert.equal(bar.className, layout);
+  assert.match(bar.className, /\bself-end\b/); assert.doesNotMatch(bar.className, /\babsolute\b/);
+  assert.match(bar.querySelector('[aria-live]').className, /\bwhitespace-nowrap\b/);
 });
 
 test('fragment ceiling admits whole matches across formatting and annotations', async t => {
@@ -101,6 +113,8 @@ test('fragment ceiling admits whole matches across formatting and annotations', 
   assert.equal(v.search.matchCount, Math.floor(MAX_SEARCH_FRAGMENTS / 3));
   assert.equal(v.search.limited, true);
   assert.equal(marks(v.article).length, Math.floor(MAX_SEARCH_FRAGMENTS / 3) * 3);
+  assert.equal(status(v.host).visible, `1 of ${Math.floor(MAX_SEARCH_FRAGMENTS / 3)}+`);
+  assert.match(status(v.host).spoken, /Refine search/);
   assert.equal(v.article.querySelectorAll('.search-highlight-active').length, 3);
   assert.equal(v.article.textContent, text);
   await v.clear();
@@ -125,7 +139,7 @@ test('one over-budget fragmented match paints nothing and never claims no result
   await v.find('a'.repeat(MAX_SEARCH_FRAGMENTS + 1));
   assert.equal(v.search.matchCount, 0); assert.equal(v.search.limited, true);
   assert.equal(marks(v.article).length, 0);
-  assert.equal(v.host.querySelector('[aria-live]').textContent, 'Results limited · Refine search');
+  assert.deepEqual(status(v.host), { visible: 'Refine search', spoken: 'Results limited. Refine search to show matches.' });
   assert.ok(v.host.querySelector('[aria-label="Next match"]').disabled);
   assert.equal(p.textContent, 'a'.repeat(MAX_SEARCH_FRAGMENTS + 1));
 });
@@ -171,11 +185,14 @@ test('workspace passage navigation beyond either cap opens a bounded window at t
   const paragraph = v.article.querySelector('p');
   assert.equal(paragraph.firstChild.data, 'a x '.repeat(1500));
   assert.equal(v.article.querySelector('.search-highlight-active').textContent, 'a');
-  assert.equal(v.host.querySelector('[aria-live]').textContent, '1 of 502 shown · Refine search');
+  assert.deepEqual(status(v.host), { visible: '1 of 502+',
+    spoken: 'Match 1 of 502, counted from the opened passage. Refine search to count the whole document.' });
+  assert.equal(v.search.windowed, true);
   await v.refresh();
   assert.equal(paragraph.firstChild.data, 'a x '.repeat(1500), 'diagram refresh retains the passage window');
   assert.equal(v.search.currentIndex, 0); assert.equal(v.search.matchCount, 502);
   await v.move('previous'); assert.equal(v.search.currentIndex, 501);
+  assert.equal(status(v.host).visible, '502 of 502+');
   await act(async () => assert.equal(v.search.openPassage({ ...passage, block: 'a end', matchOccurrence: 0 }), true));
   assert.equal(v.article.querySelector('.search-highlight-active').parentElement.textContent, 'a end');
   // A missing occurrence must not fall through into the next block's match.

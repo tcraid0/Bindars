@@ -1,5 +1,6 @@
-import { Fragment, memo, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useId, useRef, type ReactNode } from "react";
 import type { UpdatePhase, UpdateReport } from "../hooks/useUpdates";
+import { UPDATE_PRIVACY_NOTE } from "../lib/updates";
 
 export interface UpdateLineUpdates {
   supported: boolean;
@@ -10,6 +11,9 @@ export interface UpdateLineUpdates {
   restart: () => void;
   retryDownload: () => void;
   openDownloadPage: () => void;
+  /** Ask once, from a later launch on, whether to download updates automatically. */
+  askAutomatic?: boolean;
+  answerAutomatic?: (turnOn: boolean) => void;
 }
 
 interface UpdateLineProps {
@@ -70,7 +74,38 @@ function lineText(updates: UpdateLineUpdates, version: string): ReactNode {
   }
 }
 
+// The one-time choice sits under the version it is about, in Home's own flow,
+// so it never covers a document and is reached with Tab like any other control.
+function AutomaticQuestion({ firstRun, onAnswer }: { firstRun: boolean; onAnswer: (turnOn: boolean) => void }) {
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-detail`}
+      className={`update-question max-w-md text-xs text-text-muted mt-2 ${firstRun ? "mx-auto text-center" : "px-3"}`}>
+      <p id={`${id}-title`} className="text-text-secondary font-medium">Download updates automatically?</p>
+      <p id={`${id}-detail`} className="mt-0.5">
+        Bindars checks about once a day and downloads new versions; you choose when to restart. {UPDATE_PRIVACY_NOTE} You can change this later in the Bindars menu.
+      </p>
+      <div className={`flex gap-1 mt-1 ${firstRun ? "justify-center" : "-ml-1"}`}>
+        <button type="button" onClick={() => onAnswer(true)} className={LINK}>Turn On</button>
+        <span aria-hidden="true">·</span>
+        <button type="button" onClick={() => onAnswer(false)} className={LINK}>No Thanks</button>
+      </div>
+    </div>
+  );
+}
+
 function UpdateLineComponent({ version, updates, firstRun }: UpdateLineProps) {
+  const lineRef = useRef<HTMLDivElement>(null);
+  const answered = useRef(false);
+  const asking = !!updates?.supported && !!updates.askAutomatic && !!updates.answerAutomatic;
+  // Answering removes the question's buttons; keep focus on the version line.
+  useEffect(() => {
+    if (asking || !answered.current) return;
+    answered.current = false;
+    if (document.activeElement === document.body || !document.activeElement?.isConnected) {
+      lineRef.current?.querySelector<HTMLElement>("button")?.focus();
+    }
+  }, [asking]);
   const lineClass = `flex items-center gap-1 text-xs text-text-muted ${firstRun ? "justify-center mt-2" : "mt-8 px-3"}`;
   if (!updates || !updates.supported) {
     return <div className={lineClass}><span>Bindars {version}</span></div>;
@@ -78,7 +113,7 @@ function UpdateLineComponent({ version, updates, firstRun }: UpdateLineProps) {
   const { justUpdated, checkNow, restart, retryDownload, openDownloadPage } = updates;
   const check = () => checkNow("inline");
   // A finished update leads with its greeting until the next check begins.
-  const greeted = (updates.phase.kind === "idle" || updates.phase.kind === "up-to-date") && justUpdated !== null;
+  const greeted = !updates.problem && (updates.phase.kind === "idle" || updates.phase.kind === "up-to-date") && justUpdated !== null;
   const text = greeted ? `Updated to Bindars ${justUpdated}` : lineText(updates, version);
   const actions: ReactNode[] = [];
   if (greeted) {
@@ -102,11 +137,22 @@ function UpdateLineComponent({ version, updates, firstRun }: UpdateLineProps) {
         break;
     }
   }
-  return (
-    <div className={lineClass}>
+  const answer = (turnOn: boolean) => {
+    answered.current = true;
+    updates.answerAutomatic?.(turnOn);
+  };
+  const line = (
+    <div ref={lineRef} className={lineClass}>
       <span role="status">{text}</span>
       {actions.map((action, index) => <Fragment key={index}>{action}</Fragment>)}
     </div>
+  );
+  if (!asking) return line;
+  return (
+    <>
+      {line}
+      <AutomaticQuestion firstRun={firstRun} onAnswer={answer} />
+    </>
   );
 }
 

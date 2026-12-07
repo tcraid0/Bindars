@@ -165,11 +165,13 @@ Home and Search keep their richer context visible. **Back** returns to documents
 opened from Recent. Locations leave out your own home folder; documents directly
 in it say “Home folder”. Other accounts and Shared keep their names.
 
-Removing a document from Recent leaves an untimed **Add Back** notice, shared
-with Home. Add Back preserves its previous last-opened time and restores the latest
+Removing a document from Recent leaves an inline, untimed **Undo**, shared
+with Home. Undo preserves its previous last-opened time and restores the latest
 section, including reading progress made while the document was removed.
-The notice stays until you add it back, dismiss it, reopen that document, remove
-another entry, or end the session. Files and notes are unchanged.
+The notice stays until you undo, dismiss it with its close button, reopen that
+document, remove another entry, or end the session. Files and notes are
+unchanged. Undo is a button in the notice; Cmd+Z / Ctrl+Z keeps its usual
+meaning in the editor and notes.
 
 The sidebar starts hidden and remembers your choice. A one-time note offers
 **Show Sidebar** when you open a second distinct document; if the reading hint
@@ -196,7 +198,8 @@ not change where new documents autosave. Choose an ancestor in the breadcrumb
 path to navigate up. Browsing stays in your chosen directory when you open a
 document elsewhere. **Folder options** contains **Choose another folder…**, full
 folder and current locations, and **Remove from Sidebar**. Removal affects only
-this folder reference; the inline, untimed **Add Back** action restores it.
+this folder reference; the inline, untimed **Undo** restores it. The notice
+can be dismissed and leaves when you open another document.
 Neither action moves or deletes documents or notes. Tabs, Search, and compact
 folder context stay visible while browsing; at short window heights or high
 interface zoom, the whole sidebar scrolls so every control remains reachable.
@@ -217,6 +220,11 @@ without putting search operators into Find.
 
 Use Cmd+G / Ctrl+G for the next Find match and Shift+Cmd+G / Ctrl+Shift+G
 for the previous match.
+The Find bar sits above the page, so it never covers the first lines, and
+stays in place as the count changes. Find shows at most 1,000 matches; a count
+such as “1 of 1,000+” means more matches exist, and refining the search shows
+them. After opening a Search passage, Find counts from that passage onward,
+also shown with “+”. Screen readers hear the full explanation.
 
 Both searches ignore case, ordinary prose whitespace, and soft line breaks.
 They equate straight/curly quotes, `--`/en dash, `---`/em dash, and `...`/ellipsis.
@@ -227,7 +235,10 @@ headings and names. These forgiving search rules do not change how highlights
 and notes find their place.
 
 Files appear before text preparation finishes and remain findable by filename
-when reading or parsing fails. Status and recovery actions distinguish missing,
+when reading or parsing fails. Recent documents and Drafts are read before a
+folder. A location that stops responding, such as a cloud or network folder,
+leaves its files waiting rather than unreadable; other documents keep being
+indexed, and the waiting files are added on their own when the location answers. Status and recovery actions distinguish missing,
 unreadable, invalid-encoding, oversized and overly complex documents. There is
 no promise that every discovered file can be displayed. The folder browser skips
 hidden folders, `node_modules`, `target`, `vendor`, and symbolic links. Discovery

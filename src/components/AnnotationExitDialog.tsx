@@ -26,7 +26,7 @@ export function AnnotationExitDialog({ paths, waiting, onKeepOpen, onRetry, onQu
       const path = await save({ defaultPath: "highlights-and-notes-recovery.json", filters: [{ name: "Highlights & notes recovery", extensions: ["json"] }] });
       if (path) {
         await invoke("export_annotation_recovery", { path, documents });
-        setMessage("Recovery copy saved and verified. To restore, open each original document and choose Restore recovery copy in Highlights & notes.");
+        setMessage("Recovery copy saved and verified. To restore, open each original document, then in Highlights & notes choose Missing notes? and Restore recovery copy.");
       }
     } catch (error) {
       const fallback = "Couldn't save the recovery copy.";

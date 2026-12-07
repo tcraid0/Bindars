@@ -156,9 +156,9 @@ test("reading hint has priority; dismissing it waits for a later open before the
   await until(() => assert.ok(hint(view)));
   const bar = view.host.querySelector(".hint-bar");
   view.host.querySelector("main").focus(); view.key("f");
-  assert.ok(bar.classList.contains("invisible"));
+  assert.ok(bar.classList.contains("hidden"));
   pressKey("Escape");
-  assert.ok(!bar.classList.contains("invisible"));
+  assert.ok(!bar.classList.contains("hidden"));
   assert.notEqual(localStorage.getItem("bindars-sidebar-hint-dismissed"), "true");
 });
 

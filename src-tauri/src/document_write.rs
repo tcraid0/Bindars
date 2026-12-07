@@ -8,7 +8,7 @@ use std::io::{self, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::{
     ffi::OsStrExt,
-    fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    fs::{MetadataExt, OpenOptionsExt},
 };
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -365,6 +365,8 @@ fn create_file_with(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SaveStage {
     Checked,
+    /// The staging file exists and is still empty.
+    Opened,
     Staged,
     Replacing,
     Created,
@@ -465,17 +467,22 @@ fn write_document_using(
     );
     let temp_name = format!(".bindars-save-{unique}");
     let temp = OsStr::new(&temp_name);
-    let mode_bits = source
-        .as_ref()
-        .map(|(_, p)| p.mode() & 0o777)
-        .unwrap_or(0o666);
-    let mut staged = open_at(
-        &parent,
-        temp,
-        libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
-        mode_bits,
-    )
-    .map_err(|e| NativeFileError::from_io(Op::CreateTemporaryFile, path, e))?;
+    let create = || {
+        #[cfg(target_os = "macos")]
+        if source.is_some() {
+            return crate::atomic_write::create_private_stage(&parent, temp);
+        }
+        let mode = if source.is_some() { 0o600 } else { 0o666 };
+        open_at(
+            &parent,
+            temp,
+            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
+            mode,
+        )
+    };
+    let mut staged =
+        create().map_err(|e| NativeFileError::from_io(Op::CreateTemporaryFile, path, e))?;
+    at_stage(SaveStage::Opened);
     let prepare = (|| {
         staged
             .write_all(content.as_bytes())
@@ -525,7 +532,7 @@ fn write_document_using(
                 // another copy; failure to remove it must not start a second write.
                 remove_at(&parent, temp)
                     .map_err(|error| NativeFileError::from_io(Op::SaveDocument, path, error))?;
-                create_file_with(&parent, path, mode_bits, |created| {
+                create_file_with(&parent, path, 0o666, |created| {
                     at_stage(SaveStage::Created);
                     created.write_all(content.as_bytes())?;
                     created.sync_all()?;
@@ -606,7 +613,7 @@ mod tests {
     use crate::document_io::open_markdown_file_impl;
     use crate::test_support::temp_leftovers;
     use std::fs;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{symlink, PermissionsExt};
     use std::sync::{Arc, Barrier};
 
     fn fixture(label: &str) -> (std::path::PathBuf, std::path::PathBuf, FileRevision) {
@@ -1597,6 +1604,59 @@ mod tests {
         assert!(
             File::options().write(true).open(&path).is_err(),
             "the ACL must still deny direct writes after the save"
+        );
+        assert!(temp_leftovers(&root).is_empty());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_save_in_a_shared_folder_stages_privately_before_writing_any_text() {
+        use crate::test_support::access_metadata::{acl_text, add_acl};
+        let (root, path, _) = fixture("private-save-stage");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        // The folder grants access the document itself never had.
+        add_acl(&root, "everyone allow read,file_inherit,directory_inherit");
+        let revision = open_markdown_file_impl(path.to_string_lossy().into_owned())
+            .unwrap()
+            .revision;
+        let mut inspected = false;
+
+        write_document_with(&path, "private text", Some(&revision), false, |stage| {
+            if stage != SaveStage::Opened {
+                return;
+            }
+            let stages: Vec<_> = temp_leftovers(&root)
+                .into_iter()
+                .filter(|p| {
+                    p.file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .starts_with(".bindars-save-")
+                })
+                .collect();
+            assert_eq!(stages.len(), 1, "{stages:?}");
+            let staged = &stages[0];
+            let metadata = fs::symlink_metadata(staged).unwrap();
+            assert!(metadata.is_file());
+            assert_eq!(metadata.len(), 0, "no text before access is settled");
+            assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+            let acl = acl_text(staged);
+            assert!(!acl.contains("allow read"), "{acl}");
+            inspected = true;
+        })
+        .unwrap();
+
+        assert!(inspected);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "private text");
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o644
+        );
+        assert!(
+            !acl_text(&path).contains("allow read"),
+            "{}",
+            acl_text(&path)
         );
         assert!(temp_leftovers(&root).is_empty());
         fs::remove_dir_all(root).unwrap();

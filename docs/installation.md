@@ -44,8 +44,9 @@ background and shows **Restart to Update** in the toolbar; choosing it finishes
 the update. If you're running Bindars from the DMG, move it to Applications to
 update from inside the app.
 
-Automatic checks are off by default. On a later launch, Bindars asks once if
-you'd like it to check about once a day. You can turn automatic checks on or
+Automatic checks are off by default. From the second launch on, Home asks
+once, under its version line, whether to check about once a day and download
+new versions automatically. You can turn automatic checks on or
 off with **Bindars → Check for Updates Automatically**. Checks and downloads
 contact only GitHub. Your documents are never sent.
 

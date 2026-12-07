@@ -34,7 +34,6 @@ import type { MarkdownEditorHandle } from "./components/MarkdownEditor";
 import { AnnotationExitDialog } from "./components/AnnotationExitDialog";
 import { useAnnotationExit } from "./hooks/useAnnotationExit";
 import { ConfirmDialog } from "./components/ConfirmDialog";
-import { UpdateQuestion } from "./components/UpdateQuestion";
 import { APP_VERSION } from "./lib/app-version";
 import { HighlightToolbar } from "./components/HighlightToolbar";
 import { AnnotationsPanel } from "./components/AnnotationsPanel";
@@ -138,6 +137,7 @@ type PendingReaderTarget =
       kind: "heading";
       headingId: string;
       documentKey: string;
+      restoringSession?: boolean;
     }
   | {
       kind: "source";
@@ -1695,12 +1695,15 @@ function App() {
   const updates = useUpdates({ requestRestartForUpdate, notify: toast, currentVersion: APP_VERSION });
   // Home is memoized, so its version line gets a stable object.
   const { supported: updatesSupported, phase: updatePhase, problem: updateProblem, justUpdated,
-    checkNow: checkForUpdatesNow, restart: restartForUpdate, retryDownload, openDownloadPage } = updates;
+    checkNow: checkForUpdatesNow, restart: restartForUpdate, retryDownload, openDownloadPage,
+    askVisible: askAutomatic, answerQuestion: answerAutomatic } = updates;
+  // The one-time automatic-update question lives here, under the version line.
   const updateLine = useMemo(() => updatesSupported ? {
     supported: true, phase: updatePhase, problem: updateProblem, justUpdated,
     checkNow: checkForUpdatesNow, restart: restartForUpdate, retryDownload, openDownloadPage,
+    askAutomatic, answerAutomatic,
   } : undefined, [updatesSupported, updatePhase, updateProblem, justUpdated, checkForUpdatesNow, restartForUpdate,
-    retryDownload, openDownloadPage]);
+    retryDownload, openDownloadPage, askAutomatic, answerAutomatic]);
   // The toolbar marker for an update: restart when it is ready, its progress
   // while it downloads, another download or the download page when it failed.
   const updatePill = updates.phase.kind === "ready" ? { label: "Restart to Update", busy: false, ready: true }
@@ -2019,6 +2022,7 @@ function App() {
           kind: "heading",
           headingId,
           documentKey: toPathIdentityKey(result.canonicalPath),
+          restoringSession: retryAction.kind === "restore-session",
         });
       }
       return result;
@@ -2155,6 +2159,29 @@ function App() {
     // still route through scrollToHeading inside scrollToFragment.
     if (!scrollToFragment(pendingReaderTarget.headingId, { behavior: "auto" })) {
       toast(`"${pendingReaderTarget.headingId}" was not found in this document — it may have been renamed or removed.`, "error");
+    } else if (pendingReaderTarget.restoringSession) {
+      // WebKit lays out the newly mounted article with fallback fonts first.
+      // Re-align once after its own fonts settle, unless the reader has moved on.
+      let active = true;
+      const finish = () => setPendingReaderTarget(null);
+      const cancel = () => { active = false; finish(); };
+      const events = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+      for (const event of events) window.addEventListener(event, cancel, true);
+      let frame = requestAnimationFrame(() => {
+        void Promise.resolve(document.fonts?.ready).then(() => {
+          if (!active) return;
+          frame = requestAnimationFrame(() => {
+            if (!active) return;
+            scrollToFragment(pendingReaderTarget.headingId, { behavior: "auto" });
+            finish();
+          });
+        });
+      });
+      return () => {
+        active = false;
+        cancelAnimationFrame(frame);
+        for (const event of events) window.removeEventListener(event, cancel, true);
+      };
     }
     setPendingReaderTarget(null);
   }, [appReady, content, editing, filePath, pendingReaderTarget, scrollToFragment, toast, updateReadingProgressNow]);
@@ -3447,7 +3474,7 @@ function App() {
     file: removedRecent,
     restore: () => {
       const restored = restoreRemovedRecent();
-      if (restored) toast(`Added ${restored.name} back to Recent.`);
+      if (restored) toast(`Added ‘${restored.name}’ back to Recent.`);
     },
     dismiss: dismissRecentRemoval,
   } : null;
@@ -3576,6 +3603,7 @@ function App() {
               matchCount={search.matchCount}
               currentIndex={search.currentIndex}
               limited={search.limited}
+              windowed={search.windowed}
               onQueryChange={search.setQuery}
               onNext={search.next}
               onPrevious={search.previous}
@@ -3883,10 +3911,6 @@ function App() {
       <AnnotationExitDialog paths={annotationExit.paths} waiting={annotationExit.waiting}
         onKeepOpen={annotationExit.keepOpen} onRetry={annotationExit.retry}
         onQuit={annotationExit.quitWithoutSaving} pendingRecords={pendingAnnotationRecords} />
-      <UpdateQuestion
-        visible={updates.askVisible && documentOpen && !editing && !focusMode && !presentationMode}
-        onAnswer={updates.answerQuestion}
-      />
       <ConfirmDialog
         visible={showConfirmDialog}
         title={fileName ? `Save changes to “${fileName}”?` : "Save changes to this document?"}

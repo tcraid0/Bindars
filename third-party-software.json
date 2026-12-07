@@ -7930,12 +7930,12 @@
       ]
     },
     {
-      "id": "cargo:pin-project-lite@0.2.18",
+      "id": "cargo:pin-project-lite@0.2.19",
       "kind": "cargo",
       "name": "pin-project-lite",
-      "version": "0.2.18",
+      "version": "0.2.19",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "checksum": "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752",
+      "checksum": "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe",
       "declaredLicense": "Apache-2.0 OR MIT",
       "authors": [],
       "repository": "https://github.com/taiki-e/pin-project-lite",
@@ -9665,12 +9665,12 @@
       ]
     },
     {
-      "id": "cargo:sha2@0.11.2",
+      "id": "cargo:sha2@0.11.3",
       "kind": "cargo",
       "name": "sha2",
-      "version": "0.11.2",
+      "version": "0.11.3",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "checksum": "5b0e5c7d67bc53f435386b2130fdc900488c5703770f6d8a4633060e34288a27",
+      "checksum": "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c",
       "declaredLicense": "MIT OR Apache-2.0",
       "authors": [
         "RustCrypto Developers"
@@ -18002,10 +18002,10 @@
       ]
     },
     {
-      "id": "npm:dompurify@3.4.17",
+      "id": "npm:dompurify@3.5.1",
       "kind": "npm",
       "name": "dompurify",
-      "version": "3.4.17",
+      "version": "3.5.1",
       "lockPath": "node_modules/dompurify",
       "distributionClass": "runtime-dependency",
       "declaredLicense": "(MPL-2.0 OR Apache-2.0)",
@@ -22415,7 +22415,7 @@
         "cargo:utf_types@1.0.0",
         "cargo:zeroize@1.9.2",
         "npm:@chevrotain/types@11.1.2",
-        "npm:dompurify@3.4.17"
+        "npm:dompurify@3.5.1"
       ],
       "sources": [
         "LICENSE",
@@ -22598,7 +22598,7 @@
         "cargo:once_cell@1.21.4",
         "cargo:ordered-stream@0.2.0",
         "cargo:parking@2.2.1",
-        "cargo:pin-project-lite@0.2.18",
+        "cargo:pin-project-lite@0.2.19",
         "cargo:piper@0.2.5",
         "cargo:polling@3.11.0",
         "cargo:portable-atomic-util@0.2.8",
@@ -23045,7 +23045,7 @@
         "cargo:cssparser@0.37.0",
         "cargo:cssparser@0.38.0",
         "cargo:dtoa-short@0.3.5",
-        "npm:dompurify@3.4.17"
+        "npm:dompurify@3.5.1"
       ],
       "sources": [
         "LICENSE",
@@ -23071,7 +23071,7 @@
         "cargo:miniz_oxide@0.8.9",
         "cargo:miniz_oxide@0.9.1",
         "cargo:num-conv@0.2.2",
-        "cargo:pin-project-lite@0.2.18",
+        "cargo:pin-project-lite@0.2.19",
         "cargo:portable-atomic-util@0.2.8",
         "cargo:portable-atomic@1.15.0",
         "cargo:raw-window-handle@0.6.2",
@@ -23214,7 +23214,7 @@
     {
       "id": "sha256:535a6aa345e8622e7a5cfd384e0c812d67f9c8f8f49f8b8369565fcb98c547fe",
       "packages": [
-        "cargo:sha2@0.11.2"
+        "cargo:sha2@0.11.3"
       ],
       "sources": [
         "LICENSE-MIT"
@@ -25623,7 +25623,7 @@
         "cargo:digest@0.11.3",
         "cargo:hybrid-array@0.4.15",
         "cargo:sha2@0.10.9",
-        "cargo:sha2@0.11.2"
+        "cargo:sha2@0.11.3"
       ],
       "sources": [
         "LICENSE-APACHE"

@@ -120,7 +120,7 @@ test("highlight actions reveal on focus and removal moves next, previous, then t
     click(removeButtons()[0]);
     assert.equal(document.activeElement.getAttribute("aria-label"), "Close highlights & notes");
     assert.equal(view.host.querySelector('[aria-label="Export highlights & notes as Markdown"]').disabled, true);
-    assert.match(view.host.textContent, /No highlights or notes yet/);
+    assert.match(view.host.textContent, /Select text in the document to highlight it or add a note/);
   } finally { view.cleanup(); }
 });
 
@@ -340,4 +340,35 @@ test('note disclosure follows measured overflow, stays read-only, and remeasures
   assert.equal(disclosure(rows()[2]), null, 'expansion never leaks to the same annotation id in another document');
   click(rows()[2].querySelector('button'));
   assert.deepEqual(jumps, ['2'], 'the quotation retains its independent jump action');
+});
+
+test("empty Highlights & notes leads with how to make one; recovery waits behind Missing notes?", async () => {
+  await installDom();
+  const found = [];
+  const view = renderComponent(AnnotationsPanel, {
+    visible: true, filePath: "/a.md", fileName: "a.md", annotationStatus: "ready", annotationsReady: true,
+    loadError: null, saveError: null, canRetrySave: false, highlights: [], bookmarks: [], headings: [],
+    onRetryLoad() {}, onRetrySave() {}, onRemoveHighlight() {}, onUpdateHighlight() {}, onClickHighlight() {},
+    onClickBookmark() {}, onClose() {}, onRestoreRecord() {}, onFindNotes: () => found.push(true),
+    dataWarning: "Some highlights, notes, or bookmarks couldn't be shown. Their original data has been kept.",
+  });
+  try {
+    const text = view.host.textContent;
+    assert.ok(text.indexOf("Select text in the document to highlight it or add a note.") < text.indexOf("Missing notes?"));
+    assert.match(view.host.querySelector('[role="alert"]').textContent, /couldn't be shown/, "an actual problem stays visible");
+    assert.doesNotMatch(text, /Reconnect notes|Restore recovery copy/);
+    const missing = buttonWithText(view.host, "Missing notes?");
+    assert.equal(missing.getAttribute("aria-expanded"), "false");
+    focus(missing);
+    click(missing);
+    assert.equal(missing.getAttribute("aria-expanded"), "true");
+    assert.ok(document.activeElement === missing, "the toggle keeps focus");
+    const region = document.getElementById(missing.getAttribute("aria-controls"));
+    assert.match(region.textContent, /Reconnect notes…/);
+    assert.match(region.textContent, /Restore recovery copy/);
+    click(buttonWithText(region, "Reconnect notes…"));
+    assert.deepEqual(found, [true]);
+    click(missing);
+    assert.ok(!document.getElementById(missing.getAttribute("aria-controls")));
+  } finally { view.cleanup(); }
 });

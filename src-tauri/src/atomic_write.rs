@@ -28,17 +28,19 @@ pub(crate) fn write_contents_atomic(
 
 /// Gives `staged` the access metadata of `source`, whose mode bits the caller
 /// already captured as `permissions`, before `staged` is published over it.
+/// Linux preserves the POSIX access ACL, including its absence, and the
+/// owner/group to which its entries refer when a file has an extended ACL.
 /// Preserved everywhere: the mode bits. Preserved on macOS: the whole ACL,
 /// inherited entries included (and its absence), and every extended attribute
 /// (Finder tags and comments, quarantine, resource fork, custom attributes),
-/// plus the creation time where the volume can store one. Not preserved: owner and group, BSD flags such as
+/// plus the creation time where the volume can store one. Otherwise ownership
+/// follows normal file creation. Not preserved: BSD flags such as
 /// locked or hidden, hard links, and other timestamps.
 pub(crate) fn preserve_access_metadata(
     source: &fs::File,
     permissions: &fs::Permissions,
     staged: &fs::File,
 ) -> io::Result<()> {
-    staged.set_permissions(permissions.clone())?;
     #[cfg(target_os = "macos")]
     {
         use std::os::fd::AsRawFd;
@@ -61,9 +63,36 @@ pub(crate) fn preserve_access_metadata(
         }
         copy_acl(source.as_raw_fd(), staged.as_raw_fd())?;
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::{fchown, MetadataExt};
+        use xattr::FileExt;
+        const ACL: &str = "system.posix_acl_access";
+        match source.get_xattr(ACL) {
+            Ok(Some(value)) => {
+                let original = source.metadata()?;
+                let new = staged.metadata()?;
+                let uid = (new.uid() != original.uid()).then_some(original.uid());
+                let gid = (new.gid() != original.gid()).then_some(original.gid());
+                if uid.is_some() || gid.is_some() {
+                    fchown(staged, uid, gid)?;
+                }
+                staged.set_xattr(ACL, &value)?;
+            }
+            Ok(None) => match staged.remove_xattr(ACL) {
+                Err(e) if !matches!(e.raw_os_error(), Some(libc::ENODATA | libc::ENOTSUP)) => {
+                    return Err(e)
+                }
+                _ => {}
+            },
+            // Both files are on the same filesystem.
+            Err(e) if e.raw_os_error() == Some(libc::ENOTSUP) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let _ = source;
-    Ok(())
+    staged.set_permissions(permissions.clone())
 }
 
 /// Gives `staged` the creation time of `source`. Best effort, unlike the
@@ -176,6 +205,57 @@ fn set_acl(fd: libc::c_int, acl: AclT) -> io::Result<()> {
     set_error.map_or(Ok(()), Err)
 }
 
+/// Return a new owner-only inode. An inherited macOS ACL can override 0600.
+/// If the empty file inherited an ACL, discard that inode: clearing its ACL
+/// would not revoke descriptors already opened by another directory user.
+#[cfg(target_os = "macos")]
+pub(crate) fn create_private_stage(
+    parent: &fs::File,
+    name: &std::ffi::OsStr,
+) -> io::Result<fs::File> {
+    use rustix::fs::{
+        mkdirat, openat, renameat_with, unlinkat, AtFlags, Mode, OFlags, RenameFlags,
+    };
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::PermissionsExt;
+
+    let flags = OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let file = fs::File::from(openat(parent, name, flags, Mode::RUSR | Mode::WUSR)?);
+    match read_acl(file.as_raw_fd()) {
+        Ok(None) => return Ok(file),
+        Ok(Some(acl)) => {
+            // SAFETY: read_acl returned an owned ACL.
+            unsafe { acl_free(acl) };
+        }
+        Err(error) => {
+            let _ = unlinkat(parent, name, AtFlags::empty());
+            return Err(error);
+        }
+    }
+    unlinkat(parent, name, AtFlags::empty())?;
+    let mut dirname = name.to_owned();
+    dirname.push(".stage");
+    mkdirat(parent, &dirname, Mode::RWXU)?;
+    let result = (|| -> io::Result<fs::File> {
+        let dir = fs::File::from(openat(
+            parent,
+            &dirname,
+            OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?);
+        dir.set_permissions(fs::Permissions::from_mode(0o700))?;
+        clear_acl(dir.as_raw_fd())?;
+        let file = fs::File::from(openat(&dir, "file", flags, Mode::RUSR | Mode::WUSR)?);
+        if let Err(error) = renameat_with(&dir, "file", parent, name, RenameFlags::NOREPLACE) {
+            let _ = unlinkat(&dir, "file", AtFlags::empty());
+            return Err(error.into());
+        }
+        Ok(file)
+    })();
+    let _ = unlinkat(parent, &dirname, AtFlags::REMOVEDIR);
+    result
+}
+
 /// Makes a freshly created private file readable by its owner alone: mode
 /// 0600, and on macOS no ACL entries inherited from the folder.
 #[cfg(unix)]
@@ -226,14 +306,10 @@ fn atomic_temp_creation_mode(
     owner_only: bool,
     existing_permissions: Option<&fs::Permissions>,
 ) -> u32 {
-    use std::os::unix::fs::PermissionsExt;
-
-    if owner_only {
+    if owner_only || existing_permissions.is_some() {
         0o600
     } else {
-        existing_permissions
-            .map(|permissions| permissions.mode() & 0o777)
-            .unwrap_or(0o666)
+        0o666
     }
 }
 
@@ -242,6 +318,12 @@ fn open_atomic_temp_file(
     owner_only: bool,
     existing_permissions: Option<&fs::Permissions>,
 ) -> std::io::Result<fs::File> {
+    #[cfg(target_os = "macos")]
+    if owner_only || existing_permissions.is_some() {
+        let dir = fs::File::open(path.parent().unwrap_or(Path::new(".")))?;
+        let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+        return create_private_stage(&dir, name);
+    }
     let mut open_options = fs::OpenOptions::new();
     open_options.write(true).create_new(true);
     #[cfg(unix)]
@@ -448,6 +530,77 @@ mod tests {
 
         assert_eq!(temporary_mode, 0o600);
         drop(temporary_file);
+        cleanup_dir(&root);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn ordinary_replacement_is_private_before_any_text_is_written() {
+        use crate::test_support::access_metadata::{acl_text, add_acl};
+        let root = temp_dir("ordinary-stage-in-shared-folder");
+        fs::create_dir(&root).unwrap();
+        add_acl(&root, "everyone allow read,file_inherit,directory_inherit");
+        let stage = root.join(".bindars-test-stage");
+        let _file =
+            open_atomic_temp_file(&stage, false, Some(&fs::Permissions::from_mode(0o644))).unwrap();
+        assert!(!acl_text(&stage).contains("allow read"));
+        assert_eq!(
+            fs::metadata(&stage).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(temp_leftovers(&root), [stage]);
+        cleanup_dir(&root);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn replacement_keeps_the_files_posix_acl_in_a_shared_folder() {
+        use xattr::FileExt;
+
+        // Linux POSIX ACL xattr v2: owner rw, named user r, group none, mask r, other none.
+        fn access_acl(uid: u32) -> Vec<u8> {
+            let mut bytes = 2u32.to_le_bytes().to_vec();
+            for (tag, permissions, id) in [
+                (1u16, 6u16, u32::MAX),
+                (2, 4, uid),
+                (4, 0, u32::MAX),
+                (16, 4, u32::MAX),
+                (32, 0, u32::MAX),
+            ] {
+                bytes.extend(tag.to_le_bytes());
+                bytes.extend(permissions.to_le_bytes());
+                bytes.extend(id.to_le_bytes());
+            }
+            bytes
+        }
+
+        let root = temp_dir("ordinary-posix-acl");
+        fs::create_dir(&root).unwrap();
+        let path = root.join("shared.md");
+        fs::write(&path, "before").unwrap();
+        let original = fs::File::open(&path).unwrap();
+        let folder = fs::File::open(&root).unwrap();
+        folder
+            .set_xattr("system.posix_acl_default", &access_acl(42001))
+            .unwrap();
+        let key = "system.posix_acl_access";
+        for acl in [None, Some(access_acl(42002))] {
+            if let Some(value) = &acl {
+                fs::File::open(&path)
+                    .unwrap()
+                    .set_xattr(key, value)
+                    .unwrap();
+            }
+            write_contents_atomic(
+                &path,
+                "after",
+                ".bindars-test",
+                NativeFileOperation::ExportFile,
+            )
+            .unwrap();
+            assert_eq!(fs::File::open(&path).unwrap().get_xattr(key).unwrap(), acl);
+        }
+        assert_eq!(original.get_xattr(key).unwrap(), None);
         cleanup_dir(&root);
     }
 

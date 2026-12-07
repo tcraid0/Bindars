@@ -106,7 +106,14 @@ pub fn run() {
         debug_assert!(accepted);
     }
 
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(
+        tauri_plugin_window_state::Builder::default()
+            .with_state_flags(window_state_flags())
+            .build(),
+    );
+    let builder = builder
         .register_asynchronous_uri_scheme_protocol(
             "document-image",
             |context, request, responder| {
@@ -176,12 +183,6 @@ pub fn run() {
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
                 app.manage(updates::Updates::default());
             }
-            #[cfg(desktop)]
-            app.handle().plugin(
-                tauri_plugin_window_state::Builder::default()
-                    .with_state_flags(window_state_flags())
-                    .build(),
-            )?;
 
             if cfg!(debug_assertions) {
                 app.handle().plugin(

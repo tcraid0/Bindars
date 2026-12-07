@@ -16,7 +16,7 @@ type BeginDocumentRead = (path: string) => DocumentRead;
 
 const pendingReadError: AppError = {
   category: "resource-unavailable",
-  message: "macOS is still waiting on an earlier request for this file. The current document remains open. If the request never finishes, quit and reopen Bindars.",
+  message: "Bindars is still waiting on an earlier request for this file. The current document remains open. If the request never finishes, quit and reopen Bindars.",
 };
 
 const reconciliationTimeoutError: AppError = {
