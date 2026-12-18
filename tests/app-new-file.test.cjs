@@ -6563,6 +6563,25 @@ async function typeHighlightNote(rendered, text) {
   });
 }
 
+test('a new highlight sweeps once, without waiting for a save or replaying on repaint', async () => {
+  const save = deferred();
+  const rendered = await renderContinuityApp({ annotationWrite: () => save.promise });
+  try {
+    await selectReaderParagraph(rendered);
+    flushSync(() => rendered.host.querySelector('[aria-label="Highlight Green"]').click());
+    const mark = await waitFor(() => rendered.host.querySelector('mark.annotation-highlight-green.annotation-fresh') || assert.fail('missing sweep'));
+    assert.equal(rendered.annotationWrites.length, 1);
+    mark.dispatchEvent(new window.Event('bindars:diagram-rendered', { bubbles: true }));
+    await waitFor(() => assert.ok(!mark.isConnected));
+    assert.ok(rendered.host.querySelector('mark.annotation-highlight-green'));
+    assert.ok(!rendered.host.querySelector('.annotation-fresh'));
+  } finally {
+    save.resolve();
+    window.getSelection().removeAllRanges();
+    await rendered.cleanup();
+  }
+});
+
 for (const focus of [false, true]) {
   test(`App color highlight keeps panel/Focus state; Note opens and focuses exactly one note (Focus=${focus})`, async () => {
     const rendered = await renderContinuityApp();

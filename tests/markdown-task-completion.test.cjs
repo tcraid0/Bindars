@@ -126,3 +126,54 @@ test('a line without a task gives the task reason, even on a heading or quote', 
   for (const spec of ['# Ti|tle', '> quo|te']) useSpec(spec, {}, view => refuses(view, /^Put the cursor on the first line of a task\.$/));
   useSpec('> - [ ] quo|ted', {}, view => refuses(view, /ordinary lines and lists/));
 });
+
+test('Styled tasks only draw on completion, never on hydration, typing or history', () => {
+  useSpec('- [X] old\n  continuation\n  - [ ] child\n- [ ] ne|w', {}, view => {
+    const checks = () => [...view.contentDOM.querySelectorAll('.cm-md-check')];
+    const draws = () => view.contentDOM.querySelectorAll('.cm-md-draw').length;
+    const completed = () => [...view.contentDOM.querySelectorAll('.cm-md-completed')].map(el => el.textContent).join('');
+    assert.deepEqual(checks().map(el => el.textContent), ['X']);
+    assert.match(completed(), /old.*continuation/);
+    assert.doesNotMatch(completed(), /child|new/);
+    assert.equal(draws(), 0);
+    assert.equal(complete(view).applied, true);
+    assert.equal(draws(), 1);
+    assert.equal(checks()[1].textContent, 'x');
+    assert.match(completed(), /new/);
+    undo(view);
+    assert.equal(draws(), 0);
+    redo(view);
+    assert.equal(draws(), 0);
+    view.dispatch({ changes: { from: view.state.doc.length, insert: '!' }, userEvent: 'input.type' });
+    assert.equal(draws(), 0);
+    assert.equal(complete(view).applied, true);
+    assert.equal(draws(), 0);
+    assert.doesNotMatch(completed(), /new/);
+  });
+});
+
+test('finishing or cancelling a check removes its animation without adding history', () => {
+  for (const kind of ['animationend', 'animationcancel']) {
+    useSpec('- [ ] ta|sk', {}, view => {
+      assert.equal(complete(view).applied, true);
+      const event = new window.Event(kind, { bubbles: true });
+      Object.defineProperty(event, 'animationName', { value: 'drawTaskCheck' });
+      view.contentDOM.querySelector('.cm-md-draw').dispatchEvent(event);
+      assert.ok(!view.contentDOM.querySelector('.cm-md-draw'));
+      assert.equal(view.state.sliceDoc(), '- [x] task');
+      assert.equal(undoDepth(view.state), 1);
+      undo(view);
+      assert.equal(view.state.sliceDoc(), '- [ ] task');
+    });
+  }
+});
+
+test('a reduced-motion toggle cannot draw later when motion is enabled', () => {
+  useSpec('- [ ] ta|sk', {}, view => {
+    view.dom.classList.add('reduced-motion');
+    assert.equal(complete(view).applied, true);
+    view.dom.classList.remove('reduced-motion');
+    assert.ok(view.contentDOM.querySelector('.cm-md-check'));
+    assert.ok(!view.contentDOM.querySelector('.cm-md-draw'));
+  });
+});

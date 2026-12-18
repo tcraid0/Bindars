@@ -317,6 +317,7 @@ code, pre, pre * {
 
 /* Keep reduced motion static and visible, including forwards-filled fades.
    The pre-React loading screen has its own visible reduced-motion state. */
+.reduced-motion body,
 .reduced-motion :is(#root, #dialog-root),
 .reduced-motion :is(#root, #dialog-root) *,
 .reduced-motion :is(#root, #dialog-root) *::before,
@@ -332,7 +333,7 @@ code, pre, pre * {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(#root, #dialog-root), :is(#root, #dialog-root) *, :is(#root, #dialog-root) *::before, :is(#root, #dialog-root) *::after {
+  body, :is(#root, #dialog-root), :is(#root, #dialog-root) *, :is(#root, #dialog-root) *::before, :is(#root, #dialog-root) *::after {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
@@ -1066,16 +1067,106 @@ button:active:not(:disabled),
   border-radius: var(--radius-control);
 }
 
-/* ── Search bar ── */
+/* Stable tracks keep controls and text in place throughout a change. */
+.mode-slider {
+  inset: 2px auto 2px 2px;
+  width: calc(50% - 2px);
+  transition: transform 150ms ease-out;
+}
+.mode-slider[data-editing="true"] { transform: translateX(100%); }
+.document-mode:has(:disabled) .mode-slider { opacity: .3; }
+.document-mode button:active { transform: none; }
 
-@keyframes searchBarIn {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
+.theme-icons { display: grid; }
+.theme-icons svg { grid-area: 1 / 1; opacity: 0; }
+.theme-icons svg[data-active="true"] { opacity: 1; }
+.theme-icons[data-transition="true"] svg { transition: opacity 140ms ease-out; }
+
+.bookmark-icon { transition: transform 150ms ease-out, fill-opacity 150ms, color 150ms; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.reduced-motion) button:active .bookmark-icon {
+    transform: translateY(-1px);
+    transition: none;
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+}
+
+.copy-check {
+  stroke-dasharray: 24;
+  animation: drawCopyCheck 160ms ease-out;
+}
+@keyframes drawCopyCheck {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+.download-progress {
+  position: absolute;
+  inset: auto 5% 0;
+  height: 2px;
+  border-radius: 1px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--accent-indicator) 15%, transparent);
+}
+.empty-state .download-progress { bottom: -3px; }
+.download-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent-indicator);
+  transform-origin: left;
+  transition: transform 150ms linear;
+}
+.download-progress > [data-indeterminate="true"] {
+  width: 35%;
+  margin: auto;
+  animation: downloadTravel 1.2s ease-in-out infinite alternate;
+}
+@keyframes downloadTravel {
+  from { transform: translateX(-90%); }
+  to { transform: translateX(90%); }
+}
+
+/* DialogFrame already fades the palette backdrop. Only expand its shell. */
+.command-palette-shell, .search-bar, .markdown-editor-surface .cm-search {
+  transform-origin: top center;
+  animation: searchExpand 150ms ease-out;
+}
+.search-bar { transform-origin: right center; }
+@keyframes searchExpand {
+  from { transform: scale(.98); }
+  to { transform: scale(1); }
+}
+
+@media screen {
+  .cm-md-task:hover {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border-radius: 3px;
+  }
+  .cm-md-completed { color: var(--text-secondary); }
+  /* Leave the source x in the text flow at its natural width. */
+  .cm-md-check { position: relative; color: transparent; caret-color: var(--text-primary); }
+  /* CodeMirror gives selected text an explicit foreground. Keep only the tick visible. */
+  .cm-editor .cm-content .cm-md-check::selection { color: transparent; }
+  .cm-md-check::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    width: .62em;
+    height: .62em;
+    background: var(--accent-text);
+    clip-path: polygon(0 54%, 12% 42%, 37% 65%, 88% 9%, 100% 20%, 38% 90%);
+  }
+  .cm-md-draw::after { animation: drawTaskCheck 160ms ease-out; }
+  @media (forced-colors: active) {
+    /* Match the brackets even when WebKit keeps the app's dark background. */
+    .cm-md-check { color: inherit; }
+    .cm-editor .cm-content .cm-md-check::selection { color: var(--text-primary); }
+    .cm-md-check::after { display: none; }
+  }
+  @keyframes drawTaskCheck {
+    from { clip-path: polygon(0 54%, 12% 42%, 12% 42%, 12% 42%, 0 54%, 0 54%); }
+    35% { clip-path: polygon(0 54%, 12% 42%, 37% 65%, 37% 65%, 38% 90%, 38% 90%); }
   }
 }
 
@@ -1115,30 +1206,42 @@ mark.search-highlight-active {
 
 /* ── Annotation highlights ── */
 
+mark.annotation-highlight-yellow { --ink: var(--highlight-yellow); }
+mark.annotation-highlight-green { --ink: var(--highlight-green); }
+mark.annotation-highlight-blue { --ink: var(--highlight-blue); }
+mark.annotation-highlight-pink { --ink: var(--highlight-pink); }
+
 mark.annotation-highlight-yellow,
 mark.annotation-highlight-green,
 mark.annotation-highlight-blue,
 mark.annotation-highlight-pink {
+  background: var(--ink);
   border-radius: 2px;
   padding: 1px 0;
   color: inherit;
   cursor: pointer;
 }
 
-mark.annotation-highlight-yellow {
-  background: var(--highlight-yellow);
-}
-
-mark.annotation-highlight-green {
-  background: var(--highlight-green);
-}
-
-mark.annotation-highlight-blue {
-  background: var(--highlight-blue);
-}
-
-mark.annotation-highlight-pink {
-  background: var(--highlight-pink);
+/* Animate the ink alone. Inline fragments retain their normal wrapping and
+   share the background across line breaks. The static mark is always final. */
+@media screen {
+  body:not([data-printing]) mark.annotation-fresh {
+    /* The later pieces of a formatted selection stay clear until their turn. */
+    animation: highlightSweep linear backwards;
+  }
+  mark.annotation-fresh[data-ink-rtl] {
+    --ink-direction: left;
+    background-position: right center;
+  }
+  @keyframes highlightSweep {
+    from, to {
+      background-color: transparent;
+      background-image: linear-gradient(to var(--ink-direction, right), var(--ink) 94%, transparent);
+      background-repeat: no-repeat;
+    }
+    from { background-size: 0% 100%; }
+    to { background-size: 107% 100%; }
+  }
 }
 
 /* Lift marked secondary prose; links and code have their own colours. */

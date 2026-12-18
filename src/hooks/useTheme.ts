@@ -28,6 +28,7 @@ function getInitialTheme(): Theme {
 
 export function useTheme(pause?: StatePause) {
   const [theme, setThemeState] = useDeferredState<Theme>(getInitialTheme, pause);
+  const [themeChosen, setThemeChosen] = useDeferredState(false, pause);
   // Set by the first user theme change this session. The stored value that
   // finishes loading afterwards must never overwrite that newer intent.
   const userUpdatedRef = useRef(false);
@@ -82,6 +83,7 @@ export function useTheme(pause?: StatePause) {
   const applyUserTheme = useCallback((nextTheme: Theme) => {
     userUpdatedRef.current = true;
     currentThemeRef.current = nextTheme;
+    setThemeChosen(true);
     setStoreWriteEnabled(true);
     setThemeState(nextTheme);
   }, []);
@@ -95,5 +97,5 @@ export function useTheme(pause?: StatePause) {
     applyUserTheme(t);
   }, [applyUserTheme]);
 
-  return { theme, setTheme, cycleTheme };
+  return { theme, setTheme, cycleTheme, themeChosen };
 }

@@ -569,6 +569,8 @@ test("a download in flight shows its progress", async (t) => {
     updates: lineUpdates(lineCalls(), { phase: { kind: "downloading", current: "1.8.2", version: "1.8.3", percent: 42 } }),
   });
   try {
+    assert.equal(known.host.querySelector(".download-progress > span").style.transform, "scaleX(0.42)");
+    assert.equal(known.host.querySelector(".download-progress").parentElement.textContent, "Downloading 1.8.3… 42%");
     assert.equal(known.host.querySelector('[role="status"]').textContent, "Bindars 1.8.2 · Downloading 1.8.3… 42%");
   } finally { known.cleanup(); }
 
@@ -576,6 +578,7 @@ test("a download in flight shows its progress", async (t) => {
     updates: lineUpdates(lineCalls(), { phase: { kind: "downloading", current: "1.8.2", version: "1.8.3", percent: null } }),
   });
   try {
+    assert.ok(unknown.host.querySelector('.download-progress > [data-indeterminate="true"]'));
     assert.equal(unknown.host.querySelector('[role="status"]').textContent, "Bindars 1.8.2 · Downloading 1.8.3…");
   } finally { unknown.cleanup(); }
 });
@@ -727,11 +730,12 @@ test("a ready update offers Restart to Update in the toolbar", async (t) => {
 test("a downloading pill shows its progress and cannot be pressed", async (t) => {
   let pressed = 0;
   const view = renderHeader({
-    updatePill: { label: "Downloading 42%", busy: true, ready: false },
+    updatePill: { label: "Downloading 42%", percent: 42, busy: true, ready: false },
     onUpdatePill: () => { pressed += 1; },
   });
   try {
     const pill = buttonWithLabelText(view.host, "Downloading 42%");
+    assert.equal(pill.querySelector(".download-progress > span").style.transform, "scaleX(0.42)");
     assert.equal(pill.disabled, true);
     assert.equal(pill.getAttribute("aria-disabled"), "true");
     assert.ok(!pill.className.includes("hover:bg-bg-hover"), "a busy pill has no hover change");

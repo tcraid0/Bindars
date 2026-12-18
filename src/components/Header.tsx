@@ -5,6 +5,7 @@ import { detectShortcutPlatform, formatShortcutLabel } from "../lib/shortcut-lab
 import { useToast } from "./ToastProvider";
 import { SaveWhisper } from "./SaveWhisper";
 import { useDismissiblePopover } from "../hooks/useDismissiblePopover";
+import { DownloadProgress } from "./DownloadProgress";
 import { FolderIcon } from "./icons";
 
 const textButtonClass = "rounded-control text-sm text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors duration-120";
@@ -19,6 +20,7 @@ interface HeaderProps {
   fileName: string | null;
   filePath: string | null;
   theme: Theme;
+  themeChosen?: boolean;
   onCycleTheme: () => void;
   onNewFile: () => void;
   onOpenFile: () => void;
@@ -59,7 +61,7 @@ interface HeaderProps {
   canPresent: boolean;
   fileType: FileType;
   /** The update marker for the toolbar, or null for no pill. */
-  updatePill?: { label: string; busy: boolean; ready: boolean } | null;
+  updatePill?: { label: string; busy: boolean; ready: boolean; percent?: number | null } | null;
   onUpdatePill?: () => void;
 }
 
@@ -75,6 +77,7 @@ function HeaderComponent({
   fileName,
   filePath,
   theme,
+  themeChosen,
   onCycleTheme,
   onNewFile,
   onOpenFile,
@@ -263,14 +266,15 @@ function HeaderComponent({
             </div>
             {/* The buttons use rounded (4px): the group's corner less its 2px padding, so the corners nest.
               A recessed track; the active half is a small raised piece. */}
-            <div role="group" aria-label="Document mode" className="flex items-center shrink-0 rounded-control border border-transparent bg-bg-hover p-0.5">
+            <div role="group" aria-label="Document mode" className="document-mode relative grid grid-cols-2 shrink-0 rounded-control border border-transparent bg-bg-hover p-0.5">
+              <span key={filePath ?? fileName} aria-hidden="true" data-editing={isEditing} className="mode-slider absolute rounded surface-lifted" />
               <button
                 type="button"
                 onClick={() => { if (isEditing) onToggleEdit(); }}
                 disabled={!canToggleEdit}
                 aria-label="Read mode"
                 aria-pressed={!isEditing}
-                className={`px-2 py-1 rounded text-xs transition-colors duration-120 disabled:opacity-30 disabled:pointer-events-none ${!isEditing ? "surface-lifted text-text-primary" : "text-text-muted hover:text-text-primary"}`}
+                className={`relative px-2 py-1 rounded text-xs transition-colors duration-120 disabled:opacity-30 disabled:pointer-events-none ${!isEditing ? "text-text-primary" : "text-text-muted hover:text-text-primary"}`}
                 title={`Read mode (${formatShortcutLabel("toggleEditMode")})`}
               >Read</button>
               <button
@@ -279,7 +283,7 @@ function HeaderComponent({
                 disabled={!canToggleEdit}
                 aria-label="Edit mode"
                 aria-pressed={isEditing}
-                className={`px-2 py-1 rounded text-xs transition-colors duration-120 disabled:opacity-30 disabled:pointer-events-none ${isEditing ? "surface-lifted text-text-primary" : "text-text-muted hover:text-text-primary"}`}
+                className={`relative px-2 py-1 rounded text-xs transition-colors duration-120 disabled:opacity-30 disabled:pointer-events-none ${isEditing ? "text-text-primary" : "text-text-muted hover:text-text-primary"}`}
                 title={`Edit mode (${formatShortcutLabel("toggleEditMode")})`}
               >Edit</button>
             </div>
@@ -476,9 +480,8 @@ function HeaderComponent({
           className="px-2.5 py-1.5 rounded-control text-sm text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors duration-120"
           title={`Theme: ${themeLabels[theme]} (${formatShortcutLabel("cycleTheme")})`}
         >
-          {theme === "light" ? (
-            /* Sun — full sun with rays */
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <span aria-hidden="true" className="theme-icons" data-transition={themeChosen}>
+            <svg data-active={theme === "light"} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="5" />
               <line x1="12" y1="1" x2="12" y2="3" />
               <line x1="12" y1="21" x2="12" y2="23" />
@@ -489,9 +492,7 @@ function HeaderComponent({
               <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
               <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
             </svg>
-          ) : theme === "sepia" ? (
-            /* Sunset — sun half-below horizon */
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg data-active={theme === "sepia"} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M17 18a5 5 0 0 0-10 0" />
               <line x1="12" y1="9" x2="12" y2="3" />
               <line x1="4.22" y1="10.22" x2="5.64" y2="11.64" />
@@ -500,19 +501,15 @@ function HeaderComponent({
               <line x1="18.36" y1="11.64" x2="19.78" y2="10.22" />
               <line x1="23" y1="22" x2="1" y2="22" />
             </svg>
-          ) : theme === "dark" ? (
-            /* Moon — crescent */
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg data-active={theme === "dark"} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
             </svg>
-          ) : (
-            /* Stars — deep night sky */
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg data-active={theme === "deep-dark"} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 2l1.09 3.26L16 6l-2.91.74L12 10l-1.09-3.26L8 6l2.91-.74L12 2z" />
               <path d="M5 13l.72 2.17L8 16l-2.28.83L5 19l-.72-2.17L2 16l2.28-.83L5 13z" />
               <path d="M19 14l.6 1.8L21.4 16.6l-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6.6-1.8z" />
             </svg>
-          )}
+          </span>
         </button>
         {updatePill && (
           <button
@@ -522,12 +519,13 @@ function HeaderComponent({
             aria-disabled={updatePill.busy || undefined}
             title={updatePill.ready ? "Restart Bindars to finish updating" : undefined}
             className={[
-              "px-2 py-1 rounded-control text-xs font-medium border border-border transition-colors duration-120",
+              "relative px-2 py-1 rounded-control text-xs font-medium border border-border transition-colors duration-120",
               updatePill.ready ? "text-accent-text" : "text-text-primary",
               updatePill.busy ? "" : "hover:bg-bg-hover",
             ].join(" ")}
           >
             {updatePill.label}
+            {updatePill.busy && <DownloadProgress percent={updatePill.percent ?? null} />}
           </button>
         )}
         <button

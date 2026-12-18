@@ -16,3 +16,26 @@ test("code controls are excluded from document text selection", async () => {
     assert.equal(view.host.querySelector("code").textContent, "const answer = 42;");
   } finally { view.cleanup(); }
 });
+
+test("the copy check only appears after a successful clipboard write", async t => {
+  await installDom();
+  const { act } = require("react");
+  const clipboard = require("../.tmp/workspace-tests/src/lib/clipboard.js");
+  const write = Promise.withResolvers();
+  const copy = t.mock.method(clipboard, "copyText", () => write.promise);
+  const errors = [];
+  const view = renderComponent(CodeBlock, { rawText: "code", children: "code", onCopyError: error => errors.push(error) });
+  try {
+    const button = view.host.querySelector(".code-copy-button");
+    button.click();
+    assert.ok(!button.querySelector(".copy-check"));
+    await act(async () => write.resolve());
+    assert.ok(button.querySelector(".copy-check"));
+    assert.equal(button.textContent, "Copied");
+    copy.mock.mockImplementation(async () => { throw new Error("blocked"); });
+    await act(async () => button.click());
+    assert.ok(!button.querySelector(".copy-check"));
+    assert.equal(button.textContent, "Copy");
+    assert.deepEqual(errors, [clipboard.COPY_FAILED_MESSAGE]);
+  } finally { view.cleanup(); }
+});

@@ -37,3 +37,19 @@ for (const composition of [{ isComposing: true }, { keyCode: 229 }]) {
     } finally { view.cleanup(); }
   });
 }
+
+test('Find keeps its opening animation on the same shell through typing and match updates', () => {
+  const view = renderComponent(SearchBar, { visible: true, query: '', matchCount: 0, currentIndex: -1, onQueryChange() {} });
+  try {
+    const bar = view.host.querySelector('.search-bar');
+    const input = bar.querySelector('input');
+    assert.ok(!bar.style.animation, 'the shared CSS expansion is the only entrance');
+    view.render({ query: 'word', matchCount: 3, currentIndex: 0 });
+    assert.ok(view.host.querySelector('.search-bar') === bar);
+    assert.ok(document.activeElement === input);
+    view.render({ visible: false });
+    assert.ok(!bar.isConnected);
+    view.render({ visible: true });
+    assert.ok(view.host.querySelector('.search-bar') !== bar);
+  } finally { view.cleanup(); }
+});

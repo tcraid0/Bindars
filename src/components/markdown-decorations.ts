@@ -201,7 +201,7 @@ function listPrefixMeasurer(view: EditorView): ((prefix: string) => number) | nu
   return prefix => context.measureText(prefix).width;
 }
 
-function buildHeadingDecorationSet(view: EditorView): DecorationSet {
+function buildHeadingDecorationSet(view: EditorView, completedAt?: number): DecorationSet {
   if (!view.state.field(markdownFormattingEnabled)) return Decoration.none;
 
   const ranges: Range<Decoration>[] = [];
@@ -230,6 +230,17 @@ function buildHeadingDecorationSet(view: EditorView): DecorationSet {
       if (node.name === "StrongEmphasis" || node.name === "Emphasis") {
         const start = Math.max(from, node.from), end = Math.min(decoratedTo, node.to);
         if (start < end) ranges.push(Decoration.mark({ class: node.name === "StrongEmphasis" ? "cm-md-strong" : "cm-md-emphasis" }).range(start, end));
+      } else if (node.name === "Task") {
+        const marker = node.node.getChild("TaskMarker");
+        if (marker && /^[xX]$/.test(view.state.sliceDoc(marker.from + 1, marker.to - 1))) {
+          // Decorate just the source x. No widget, extra character or atomic range.
+          if (marker.from >= from && marker.to <= decoratedTo) {
+            const draw = marker.from + 1 === completedAt;
+            ranges.push(Decoration.mark({ class: draw ? "cm-md-check cm-md-draw" : "cm-md-check" }).range(marker.from + 1, marker.to - 1));
+          }
+          const start = Math.max(from, marker.to), end = Math.min(decoratedTo, node.to);
+          if (start < end) ranges.push(Decoration.mark({ class: "cm-md-completed" }).range(start, end));
+        }
       } else if (node.name === "EmphasisMark" || node.name === "ListMark" || node.name === "TaskMarker") {
         const start = Math.max(from, node.from), end = Math.min(decoratedTo, node.to);
         if (start < end) ranges.push(Decoration.mark({ class: node.name === "TaskMarker" ? "cm-md-marker cm-md-task" : "cm-md-marker" }).range(start, end));
@@ -263,6 +274,15 @@ function buildHeadingDecorationSet(view: EditorView): DecorationSet {
   return Decoration.set(ranges, true);
 }
 
+// Retire the draw decoration even if the document stays idle. Otherwise
+// switching Reduce effects off later would restart the old CSS animation.
+const finishTaskDraw = StateEffect.define<null>();
+function finishCheck(event: AnimationEvent, view: EditorView) {
+  if (event.animationName === "drawTaskCheck" && (event.target as Element).classList.contains("cm-md-draw")) {
+    view.dispatch({ effects: finishTaskDraw.of(null) });
+  }
+}
+
 export const markdownHeadingViewPlugin = ViewPlugin.fromClass(class {
   decorations: DecorationSet;
 
@@ -274,11 +294,20 @@ export const markdownHeadingViewPlugin = ViewPlugin.fromClass(class {
     const formattingChanged = update.startState.field(markdownFormattingEnabled)
       !== update.state.field(markdownFormattingEnabled);
     const treeChanged = syntaxTree(update.startState) !== syntaxTree(update.state);
-    if (update.docChanged || update.viewportChanged || update.geometryChanged || formattingChanged || treeChanged) {
-      this.decorations = buildHeadingDecorationSet(update.view);
+    const drawFinished = update.transactions.some(tr => tr.effects.some(effect => effect.is(finishTaskDraw)));
+    if (update.docChanged || update.viewportChanged || update.geometryChanged || formattingChanged || treeChanged || drawFinished) {
+      // Never infer a gesture from checked text (typing, history or viewport rebuilds).
+      let completedAt: number | undefined;
+      if (update.transactions.some(tr => tr.isUserEvent("input.toggleTask"))
+        && !update.view.dom.closest(".reduced-motion")
+        && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        update.changes.iterChanges((_from, _to, start) => { completedAt = start; });
+      }
+      this.decorations = buildHeadingDecorationSet(update.view, completedAt);
     }
   }
 }, {
+  eventObservers: { animationend: finishCheck, animationcancel: finishCheck },
   decorations: (plugin) => plugin.decorations,
 });
 

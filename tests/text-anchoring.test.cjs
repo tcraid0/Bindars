@@ -3,8 +3,37 @@ const assert = require('node:assert/strict');
 const { createAnchor, createPositionedAnchor, prepareAnnotationDocument, resolveAnchor, wrapRange, clearAnnotationHighlights } = require('../.tmp/workspace-tests/src/lib/text-anchoring.js');
 const { collectText, rangeForOffsets } = require('../.tmp/workspace-tests/src/lib/dom-text.js');
 const { highlightSearchMatches, clearSearchHighlights } = require('../.tmp/workspace-tests/src/hooks/useSearch.js');
+const { sweepHighlight } = require('../.tmp/workspace-tests/src/lib/highlight-sweep.js');
 function fixture(html) {const c=document.createElement('article');c.innerHTML=html;return c;}
 function selection(c,exact,last=false) {const {text,spans}=collectText(c);const i=last?text.lastIndexOf(exact):text.indexOf(exact);return rangeForOffsets(spans,i,i+exact.length);}
+
+test('one stroke follows formatted text in order and clears on completion or cancellation', () => {
+  for (const event of ['animationend', 'animationcancel']) {
+    const container = fixture('<p>One <strong>two</strong> three</p>');
+    const text = container.textContent;
+    const marks = wrapRange(selection(container, text), 'annotation-highlight-blue', 'h');
+    assert.equal(marks.length, 3);
+    sweepHighlight(marks);
+    let elapsed = 0;
+    for (const mark of marks) {
+      assert.ok(mark.classList.contains('annotation-fresh'));
+      assert.ok(Math.abs(parseFloat(mark.style.animationDelay) - elapsed) < 0.01);
+      const duration = parseFloat(mark.style.animationDuration);
+      assert.ok(duration > 0);
+      elapsed += duration;
+    }
+    assert.ok(Math.abs(elapsed - 190) < 0.01);
+    marks[0].dispatchEvent(new window.Event('animationend', { bubbles: true }));
+    assert.ok(marks[2].classList.contains('annotation-fresh'));
+    marks[2].dispatchEvent(new window.Event(event, { bubbles: true }));
+    for (const mark of marks) {
+      assert.equal(mark.className, 'annotation-highlight-blue');
+      assert.equal(mark.style.animationDelay, '');
+      assert.equal(mark.style.animationDuration, '');
+    }
+    assert.equal(container.textContent, text);
+  }
+});
 
 test('invalid empty or whitespace stored quotes finish without attaching',()=>{
   const c=fixture('<p>abc</p>');

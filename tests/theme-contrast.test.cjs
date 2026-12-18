@@ -228,3 +228,25 @@ test('bootstrap settings precedence agrees with the reader settings normalizer',
   }, { matchMedia: () => ({ matches: false }) });
   assert.equal(classes.has('reduced-motion'), true, 'an unreadable primary record must not hide the backup');
 });
+
+test('selecting a completed task never paints both the source x and its drawn check', () => {
+  // More specific than the runtime editor theme's .cm-content ::selection rule.
+  const selected = /\.cm-editor \.cm-content \.cm-md-check::selection\s*\{\s*color:\s*transparent;/;
+  assert.match(css, selected);
+  const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
+  assert.match(forced, /\.cm-md-check\s*\{\s*color:\s*inherit;/);
+  assert.match(forced, /\.cm-md-check::selection\s*\{\s*color:\s*var\(--text-primary\);/);
+  assert.match(forced, /\.cm-md-check::after\s*\{\s*display:\s*none;/);
+});
+
+test('both motion preferences suppress body theme changes and motion on controls and pseudo-elements', () => {
+  for (const start of ['.reduced-motion body,', '@media (prefers-reduced-motion: reduce) {']) {
+    const index = css.indexOf(start);
+    assert.ok(index >= 0, start);
+    const rule = css.slice(index, css.indexOf('}', index));
+    assert.match(rule, /body,/);
+    assert.match(rule, /:is\(#root, #dialog-root\) \*::after/);
+    assert.match(rule, /animation: none !important/);
+    assert.match(rule, /transition: none !important/);
+  }
+});

@@ -92,6 +92,7 @@ const protectionCache = new WeakMap<Text, { lineBreak: string; protection: Docum
 const readerCache = new WeakMap<Text, { lineBreak: string; reader: ReaderDocument }>();
 
 interface FormattingEdit {
+  userEvent?: string;
   status: EmphasisCommandStatus;
   changes: ChangeSet | null;
   selection: EditorSelection | null;
@@ -785,7 +786,7 @@ export function applyListCommand(view: EditorView, command: ListCommand): ListCo
   return dispatchFormatting(view, planList(view.state, command, view.composing));
 }
 
-function formattingTransaction(state: EditorState, plan: FormattingEdit, userEvent = "input"): Transaction {
+function formattingTransaction(state: EditorState, plan: FormattingEdit, userEvent = plan.userEvent ?? "input"): Transaction {
   return state.update({ changes: plan.changes!, selection: plan.selection!,
     annotations: isolateHistory.of("full"), userEvent });
 }
@@ -874,7 +875,8 @@ function planTaskCompletion(state: EditorState, composing: boolean, at?: number)
   if (!task) return refused(TASK_CURSOR_REASON);
   const checked = task.marker[1] !== " ";
   const changes = state.changes({ from: task.from + 1, to: task.to - 1, insert: checked ? " " : "x" });
-  return { changes, selection: state.selection.map(changes), status: { available: true, active: checked, reason: null } };
+  return { userEvent: "input.toggleTask", changes, selection: state.selection.map(changes),
+    status: { available: true, active: checked, reason: null } };
 }
 
 /** Continuation needs this line's own item, never an ancestor's marker. */

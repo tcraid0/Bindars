@@ -91,12 +91,14 @@ Markdown marks visible. Plain uses plain markup. **Read** shows the rendered
 document. Document Bold and Italic are separate from your personal
 [highlights and notes](annotations.md).
 
-To finish a task in Styled view, click its `[ ]` box; click `[x]` to open it again.
-Clicking the words still just places the cursor. In Styled or Plain, you can also
-put the cursor on the task's first line and press Cmd+L (Ctrl+L on Linux), or choose
-**More → Mark done**. Each change is one Undo step. Plain view has no clickable box.
-Checkboxes in Read show the saved state; they are not clickable. **Checklist**
-makes or removes a checklist; it does not mark tasks done.
+In Styled view, click a task's `[ ]` box to finish it. A checkmark appears and
+the task text dims. Click the checkmark to reopen the task. Clicking the words
+places the cursor. The file uses ordinary Markdown (`[ ]` or `[x]`).
+
+In either Styled or Plain, put the cursor on the task's first line and press
+Cmd+L (Ctrl+L on Linux), or choose **More → Mark done**. Each change is one
+Undo step. Plain shows the editable Markdown. Read shows the saved state.
+Only Styled lets you click the boxes. **Checklist** adds or removes boxes.
 
 ### Formatting shortcuts on macOS
 
@@ -262,6 +264,16 @@ the configured folder changes. Continuous folder watching is not enabled.
 Actual incoming links live in the collapsed **Linked from** section in Contents;
 **Unlinked mentions** remains a separate collapsed section. Each section appears
 only when it has entries.
+
+## Themes and motion
+
+The toolbar icon shows the current theme. Click it to cycle through Light
+(sun), Sepia (sunset), Dark (crescent moon), and Midnight (stars), then back
+to Light. You can also press Shift+Cmd+T (Ctrl+Shift+T on Linux) or choose a
+theme directly in **Reader settings**.
+
+Turn on **Reader settings → Reduced effects** to skip animations. Bindars
+also respects your system's reduced motion setting.
 
 ## Interface zoom
 

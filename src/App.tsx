@@ -98,6 +98,7 @@ import { formatReadingStatsSummary } from "./lib/reading-stats";
 import { prepareReaderDocument } from "./lib/document-processing";
 import { resolveAnchor, prepareAnnotationDocument, wrapRange, clearAnnotationHighlights } from "./lib/text-anchoring";
 import type { AnnotationDocument } from "./lib/text-anchoring";
+import { sweepHighlight } from "./lib/highlight-sweep";
 import { captureHighlightBlocks, departureClaims, refreshDepartureClaims, refreshHighlightBlocks, joinObservedChanges, type HighlightCapture, type ObservedEditorChanges } from "./lib/highlight-continuity";
 import { createPrintCleanupController, preparePrintDocument } from "./lib/print-export";
 import { hasNativePrintCompletion, invokePrint } from "./lib/print-invocation";
@@ -200,7 +201,7 @@ function App() {
   const printDisposeRef = useRef<(() => void) | null>(null);
   const isPrintInvoked = useCallback(() => Boolean(printSessionRef.current?.invoked), []);
   const printPause = { paused: printPhase === "printing", isPaused: isPrintInvoked };
-  const { theme, setTheme, cycleTheme } = useTheme(printPause);
+  const { theme, setTheme, cycleTheme, themeChosen } = useTheme(printPause);
   const { settings, updateSettings, resetSettings } = useReaderSettings(printPause);
   const interfaceZoom = useInterfaceZoom();
   const markdownFormatting = useMarkdownFormatting();
@@ -1758,6 +1759,7 @@ function App() {
         label: updates.phase.percent === null ? "Downloading…" : `Downloading ${updates.phase.percent}%`,
         busy: true,
         ready: false,
+        percent: updates.phase.percent,
       }
     : updates.phase.kind === "available" ? { label: "Update", busy: false, ready: false }
     : null;
@@ -2440,9 +2442,15 @@ function App() {
     }
   }, [passageChoice, highlights, content, filePath, editing, actionAdmissionInFlight, presentationMode, readerDocumentReady]);
 
+  // Only a newly created highlight gets one sweep, on its first reader paint.
+  // Loading a file, reconnecting notes and repainting diagrams share this path.
+  const pendingInk = useRef<{ id: string; document: ReturnType<typeof getPublishedDocument> } | null>(null);
   const handleHighlight = useCallback((anchor: TextAnchor, color: HighlightColor, headingId: string | null) => {
-    if (addHighlight(anchor, color, headingId)) dismissReadingHint();
-  }, [addHighlight, dismissReadingHint]);
+    const id = addHighlight(anchor, color, headingId);
+    if (!id) return;
+    if (!reducedMotion) pendingInk.current = { id, document: getPublishedDocument() };
+    dismissReadingHint();
+  }, [addHighlight, dismissReadingHint, getPublishedDocument, reducedMotion]);
 
   const handleNote = useCallback((anchor: TextAnchor, headingId: string | null) => {
     const id = addHighlight(anchor, "yellow", headingId);
@@ -2460,6 +2468,7 @@ function App() {
   useEffect(() => {
     const pending = pendingNoteScrollRef.current;
     if (pending && (pending.path !== filePath || pending.content !== content)) pendingNoteScrollRef.current = null;
+    if (editing || pendingInk.current?.document !== readerPublication) pendingInk.current = null;
     if (editing || !readerDocumentReady) return;
     const container = contentRef.current;
     if (!container || !isDocumentOpen(content)) return;
@@ -2497,10 +2506,14 @@ function App() {
             ? refreshHighlightBlocks(continuity.capture, continuity.changes, container, content, evidence) : [];
           const refreshed = refreshPassages([...persisted, ...updates]);
           const locations: Record<string, string> = {};
+          const freshId = pendingInk.current?.id;
+          pendingInk.current = null;
           for (const hl of highlights) {
             const result = resolveAnchor(refreshed.get(hl.id) ?? hl, container, evidence);
             locations[hl.id] = result.status;
-            if (result.range) wrapRange(result.range, `annotation-highlight-${displayHighlightColor(hl.color)}`, hl.id);
+            if (!result.range) continue;
+            const marks = wrapRange(result.range, `annotation-highlight-${displayHighlightColor(hl.color)}`, hl.id);
+            if (hl.id === freshId) sweepHighlight(marks);
           }
           setAnnotationLocations(locations);
           const pending = pendingNoteScrollRef.current;
@@ -3554,6 +3567,7 @@ function App() {
           fileName={fileName}
           filePath={filePath}
           theme={theme}
+          themeChosen={themeChosen}
           onCycleTheme={cycleTheme}
           onNewFile={guardedNewFile}
           onOpenFile={guardedOpenFile}

@@ -590,3 +590,24 @@ test("document search actions keep Find, Search, View order in Read and Edit", a
     }
   } finally { view.cleanup(); }
 });
+
+test("mode selection and all four theme icons keep stable elements during rapid changes", async () => {
+  const view = await setup({ isEditing: false, canToggleEdit: true, filePath: "/one.md" });
+  try {
+    const slider = view.host.querySelector(".mode-slider");
+    const icons = [...view.host.querySelectorAll(".theme-icons svg")];
+    assert.equal(icons.length, 4);
+    assert.equal(slider.dataset.editing, "false");
+    for (const [index, theme] of ["sepia", "dark", "deep-dark", "light"].entries()) {
+      const isEditing = index % 2 === 0;
+      view.render({ theme, isEditing, themeChosen: true });
+      assert.ok(view.host.querySelector(".mode-slider") === slider);
+      assert.equal(slider.dataset.editing, String(isEditing));
+      const active = view.host.querySelectorAll('.theme-icons svg[data-active="true"]');
+      assert.equal(active.length, 1);
+      assert.ok(active[0] === icons[(index + 1) % 4]);
+    }
+    view.render({ filePath: "/two.md", isEditing: true });
+    assert.ok(view.host.querySelector(".mode-slider") !== slider, "new documents start in place");
+  } finally { view.cleanup(); }
+});
