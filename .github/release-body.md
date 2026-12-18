@@ -1,22 +1,24 @@
 ## Downloads
 
-- **Mac (Apple Silicon):** `Bindars_1.9.0_aarch64.dmg`. Requires macOS 15.0 or newer; no Intel build.
-- **Linux (x86_64):** install the `.deb` with `sudo apt install ./Bindars_*_amd64.deb`.
+- **Mac (Apple Silicon)** — `Bindars_1.9.1_aarch64.dmg` requires macOS 15.0 or newer.
+- **Linux (x86_64)** — Install the `.deb` with `sudo apt install ./Bindars_*_amd64.deb`.
 
-The Mac download is accompanied by `SHA256SUMS-macos.txt`; the Debian package has `SHA256SUMS`. The other Mac files (`.app.tar.gz`, `.sig` and `latest.json`) are used by the in-app update; you don't need to download them.
+Use `SHA256SUMS-macos.txt` to verify the Mac download or `SHA256SUMS` for the Debian package. Bindars downloads the other Mac files (`.app.tar.gz`, `.sig` and `latest.json`) for in-app updates.
 
-## Changes in 1.9.0
+## Changes in 1.9.1
 
-- The document sits on its own page in all four themes. The current Sidebar document, selected search result, and active Read or Edit control are easier to spot.
-- Find keeps the page steady as you refine a common search. A compact count stays above the first line, and long Contents headings leave room for their bookmarks.
-- On Mac, Home shows update progress and offers automatic downloads. When a download is ready, choose **Restart to Update** in the toolbar. A failed network recheck keeps that action available.
-- The empty **Highlights & notes** panel explains how to make a note. Recovery actions are under **Missing notes?**. Removing a Recent item or folder reference offers an untimed **Undo**.
-- Workspace search can index local documents while a cloud folder is slow. Waiting files become searchable as their storage responds.
-- Reopening Bindars restores the window size and brings the saved heading back into view after fonts load. Shared-folder saves and Markdown exports protect temporary contents on Mac and preserve extended POSIX access rules on Linux, or offer Save As when preservation fails.
+This maintenance update keeps your documents, highlights, notes and settings in their existing formats.
+
+- Save errors stay visible as you scroll. If Bindars needs a new location, you can choose **Save As…** or **Keep editing** when leaving Edit.
+- Switching between Read and Edit keeps your place within long Fountain scenes.
+- The unsaved indicator is quieter while you type. When Bindars saves your changes as you return to Read, **Saved** appears briefly.
+- Bindars now uses `serde_json` 1.0.157. It fixes three issues in the JSON parser, including a [stack overflow when reading malformed data](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).
+- The Markdown editor, bundled fonts and the app's background task library have received patch updates.
+- The development tools include the [security fix for version range parsing](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
 
 ## Updating
 
-On Mac with 1.8.x, choose **Bindars → Check for Updates…**, then **Install and Restart**. From 1.7.1 or earlier, quit Bindars and replace the application with the copy from the new DMG once. No format migration is needed. See [Saving your work](https://github.com/tcraid0/Bindars/blob/main/docs/recovery-and-privacy.md) for storage locations and downgrade limitations.
+On Mac, choose **Bindars → Check for Updates…**. In 1.9.0, choose **Restart to Update** in the toolbar once the download finishes. In 1.8.x, choose **Install and Restart**. From 1.7.1 or earlier, quit Bindars and replace the application with the copy from the new DMG. See [Saving your work](https://github.com/tcraid0/Bindars/blob/main/docs/recovery-and-privacy.md) for storage locations and downgrade limitations.
 
 On Linux, keep getting updates from the [download page](https://github.com/tcraid0/Bindars/releases/latest).
 
@@ -69,6 +71,4 @@ On Linux, keep getting updates from the [download page](https://github.com/tcrai
 
 ## Verification scope
 
-The native Mac reader was exercised on macOS 26.6.2 using an isolated app identifier. Checks covered relaunching at a saved heading and window size, refining Find with both side panels open, answering the update preference on Home, opening note recovery, and undoing a removal from Recent and Folders. The Linux storage checks included shared-folder permissions. The automated updater test exercised an offline recheck with an update already downloaded.
-
-Clean-account upgrades, macOS 15 interactive use, and VoiceOver were outside this hands-on pass.
+On Apple Silicon, the workspace and Rust tests passed, including a separate save check on a temporary exFAT volume. We also checked the dependencies, update manifest signatures, third-party notices and parser performance in JavaScriptCore. The unsigned Mac app passed bundle validation, and the development build showed 1.9.1 on Home.

@@ -1,13 +1,14 @@
 # Reviewed against Tauri 2.12.7 and the locked desktop dependency graph.
-# Last reviewed: 2026-11-26 (cargo-audit 0.23.0, 1,568 advisories).
+# Last reviewed: 2026-12-16 (cargo-audit 0.23.0, 1,651 advisories).
 # Checked aarch64-apple-darwin, x86_64-unknown-linux-gnu,
 # x86_64-pc-windows-msvc and --target all. Runtime classification excludes
 # build dependencies and proc-macro paths. Reassess after dependency changes.
 #
 # Visible upstream warnings (not ignored):
 # - RUSTSEC-2024-0429: glib 0.18.5 VariantStrIter unsoundness remains in the
-#   Linux GTK3 runtime graph. The fix is in glib >=0.20, which cannot replace
-#   GTK3's 0.18 dependency without an upstream migration. Absent on Mac/Windows.
+#   Linux GTK3 runtime graph. Tauri 2.12 requires gtk 0.18 and glib 0.18.
+#   Tauri 2.13 moves to gtk 0.19 with glib 0.22 (fixed in glib >=0.20)
+#   and requires Rust >=1.92. Absent on Mac/Windows.
 # - RUSTSEC-2026-0370, -0371, -0372: zvariant 5.15.1, zbus_names 4.3.5 and
 #   zvariant_derive 5.15.1 maintenance notices remain through Linux zbus 5.
 #   Their replacements are in zbus 6; tauri-plugin-opener must migrate upstream.
@@ -16,10 +17,8 @@
 #   optional dependency of serde_with that nothing enables; `cargo tree
 #   --target all -e all -i chrono` prints nothing, so it is never built.
 #
-# Removed obsolete exceptions for instant, fxhash, unic-* and rkyv: these
-# packages are no longer locked. The old rand 0.7 warning is also gone.
-# Tokio is updated to 1.54.1, fixing RUSTSEC-2026-0386. cookie 0.18.3 and
-# url 2.5.9 fix RUSTSEC-2026-0594 and RUSTSEC-2026-0592.
+# serde_json 1.0.157 fixes RUSTSEC-2026-0649, -0650 and -0659.
+# serde, serde_core and serde_derive 1.0.230 replace yanked 1.0.229.
 
 [advisories]
 ignore = [

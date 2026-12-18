@@ -226,3 +226,55 @@ test("a parser exception becomes a parse-failed document instead of propagating"
     delete require.cache[processingModulePath];
   }
 });
+
+test("Fountain source mapping tracks title page, dialogue sub-tokens, dual dialogue, boneyard comments, and CRLF", () => {
+  const { getFountainSourceMap } = require(fountainModulePath);
+  const source = [
+    "Author: Jane Doe",
+    "Title: Midnight Script",
+    "",
+    "/* boneyard",
+    "comment",
+    "*/",
+    "",
+    "INT. HALLWAY - NIGHT",
+    "",
+    "ALICE",
+    "(softly)",
+    "Wait.",
+    "~La la",
+    "",
+    "BOB",
+    "Left.",
+    "",
+    "CAROL^",
+    "Right.",
+    "",
+    "CUT TO:",
+    "",
+    "===",
+  ].join("\r\n");
+
+  const parsed = parseFountain(source);
+  const map = getFountainSourceMap(parsed);
+  assert.ok(map);
+  assert.deepEqual(map.titlePage.get(parsed.titlePage[0]), { line: 1, column: 1 });
+  assert.deepEqual(map.titlePage.get(parsed.titlePage[1]), { line: 2, column: 1 });
+
+  const stamped = parsed.tokens
+    .map((token, index) => [token.type, token.text, map.tokens[index]])
+    .filter(([, , point]) => point !== null);
+  assert.deepEqual(stamped, [
+    ["scene_heading", "INT. HALLWAY - NIGHT", { line: 8, column: 1 }],
+    ["character", "ALICE", { line: 10, column: 1 }],
+    ["parenthetical", "(softly)", { line: 11, column: 1 }],
+    ["dialogue", "Wait.", { line: 12, column: 1 }],
+    ["lyrics", "La la", { line: 13, column: 1 }],
+    ["character", "BOB", { line: 15, column: 1 }],
+    ["dialogue", "Left.", { line: 16, column: 1 }],
+    ["character", "CAROL", { line: 18, column: 1 }],
+    ["dialogue", "Right.", { line: 19, column: 1 }],
+    ["transition", "CUT TO:", { line: 21, column: 1 }],
+    ["page_break", undefined, { line: 23, column: 1 }],
+  ]);
+});

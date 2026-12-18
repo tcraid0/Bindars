@@ -66,8 +66,8 @@ interface CodeMirrorEditorProps {
   /** Initialization-only. Change the React key to start a different document session. */
   initialDocument: string;
   initialPosition?: SourcePoint | null;
-  /** Initialization-only. Where Read showed `initialPosition` on screen; without it (or without
-   *  a formatting bar) the editor centres the initial position. */
+  /** Initialization-only. Where Read showed `initialPosition` on screen; without it the
+   *  editor centres the initial position. */
   initialScreenTopPx?: number | null;
   scrollRootRef?: RefObject<HTMLElement | null>;
   /** Initialization-only. File-type transitions require a keyed remount. */
@@ -76,6 +76,7 @@ interface CodeMirrorEditorProps {
   onBufferChange: (content: string) => boolean;
   filePath?: string | null;
   formattingControlsRef?: RefObject<HTMLElement | null>;
+  stickyNoticesRef?: RefObject<HTMLElement | null>;
   onFormattingState?: (state: FormattingToolbarState) => void;
   onFormattingRefusal?: (reason: string) => void;
   onLinkFormChange?: (form: EditorLinkForm | null) => void;
@@ -291,11 +292,17 @@ function sourcePointAt(doc: Text, position: number): SourcePoint {
   return { line: line.number, column: position - line.from + 1 };
 }
 
-/** Height of the sticky formatting controls covering the top of the shared scroll root. */
-function stickyControlsInset(controls: HTMLElement | null | undefined, scrollRoot: HTMLElement | null | undefined): number {
+/** Height of the sticky editor chrome covering the top of the shared scroll root. */
+function stickyControlsInset(
+  controls: HTMLElement | null | undefined,
+  notices: HTMLElement | null | undefined,
+  scrollRoot: HTMLElement | null | undefined,
+): number {
+  const rootTop = Math.max(0, scrollRoot?.getBoundingClientRect().top ?? 0);
   const bar = controls?.parentElement;
-  if (!bar) return 0;
-  return Math.max(0, bar.getBoundingClientRect().bottom - Math.max(0, scrollRoot?.getBoundingClientRect().top ?? 0));
+  const barInset = bar ? Math.max(0, bar.getBoundingClientRect().bottom - rootTop) : 0;
+  const noticesInset = notices ? Math.max(0, notices.getBoundingClientRect().bottom - rootTop) : 0;
+  return Math.max(barInset, noticesInset);
 }
 
 /** Screen top of the drawn line holding `point`; null when it is not drawn or starts off screen. */
@@ -343,7 +350,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     fileType,
     markdownFormattingEnabled,
     onBufferChange,
-    filePath = null, formattingControlsRef, onFormattingState, onFormattingRefusal, onLinkFormChange, onFocusToolbar, onExternalDocumentAdopted,
+    filePath = null, formattingControlsRef, stickyNoticesRef, onFormattingState, onFormattingRefusal, onLinkFormChange, onFocusToolbar, onExternalDocumentAdopted,
   }, ref) {
     const hostRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
@@ -357,7 +364,11 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     const interactionRef = useRef({ filePath, onFormattingState, onFormattingRefusal, onLinkFormChange, onFocusToolbar, onExternalDocumentAdopted });
     const formattingBridgeRef = useRef<Pick<CodeMirrorEditorHandle, "executeFormatting" | "beginLink" | "applyLink" | "cancelLink"> | null>(null);
     const viewportMovedByUserRef = useRef(false);
-    const stickyTopInset = () => stickyControlsInset(formattingControlsRef?.current, scrollRootRef?.current);
+    const stickyTopInset = () => stickyControlsInset(
+      formattingControlsRef?.current,
+      stickyNoticesRef?.current,
+      scrollRootRef?.current,
+    );
 
     useLayoutEffect(() => {
       onBufferChangeRef.current = onBufferChange;
@@ -569,7 +580,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
                 // measured, move the line the rest of the way to its height in Read.
                 if (entryPlacement && update.geometryChanged) {
                   const top = lineScreenTop(update.view, scrollRoot, sourcePointAt(update.state.doc, entryPlacement.offset));
-                  if (top !== null) scrollRoot.scrollTop += top - entryPlacement.screenTop;
+                  if (top !== null) scrollRoot.scrollTop = Math.max(0, scrollRoot.scrollTop + top - entryPlacement.screenTop);
                   entryPlacement = null;
                 }
                 editorScrollTop = scrollRoot.scrollTop;
@@ -617,10 +628,12 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         // Read the bar only now: before the editor has content, a Focus-mode bar cannot take its
         // sticky offset yet. The scroll margins (stickyTopInset) are added back by CodeMirror.
         const bar = formattingControlsRef?.current?.parentElement;
-        if (initialScreenTopPx == null || !bar || !scrollRoot) {
+        if (initialScreenTopPx == null || !scrollRoot) {
           createdView.dispatch({ effects: EditorView.scrollIntoView(initialOffset, { y: "center" }) });
         } else {
-          const stuckBarBottom = bar.offsetHeight + (Number.parseFloat(window.getComputedStyle(bar).top) || 0);
+          const stuckBarBottom = bar
+            ? bar.offsetHeight + (Number.parseFloat(window.getComputedStyle(bar).top) || 0)
+            : 0;
           const rootTop = scrollRoot.getBoundingClientRect().top;
           const wanted = editorEntryOffset(initialScreenTopPx, rootTop, stuckBarBottom);
           entryPlacement = { offset: initialOffset, screenTop: rootTop + wanted };

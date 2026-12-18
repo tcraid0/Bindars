@@ -53,22 +53,29 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   }, ref) {
     const editorRef = useRef<CodeMirrorEditorHandle | null>(null);
     const toolbarRef = useRef<HTMLDivElement | null>(null);
+    const noticesRef = useRef<HTMLDivElement | null>(null);
     const [adoption, setAdoption] = useState(0);
     const [state, setState] = useState<FormattingToolbarState | null>(null);
     const surfaceRef = useRef<HTMLDivElement | null>(null);
     const [linkForm, setLinkForm] = useState<EditorLinkForm | null>(null);
+    const hasNotices = Boolean(recoveryPath || saveError);
     useLayoutEffect(() => {
-      const bar = toolbarRef.current?.parentElement;
       const surface = surfaceRef.current;
-      if (!bar || !surface) return;
-      // CSS owns wrapping/stickiness. Only the resulting height is shared with
-      // CodeMirror's separately sticky Find panel; no React layout state.
-      const syncHeight = () => surface.style.setProperty("--markdown-toolbar-height", `${bar.offsetHeight}px`);
-      syncHeight();
-      const observer = new window.ResizeObserver(syncHeight);
-      observer.observe(bar);
+      if (!surface) return;
+      const bar = toolbarRef.current?.parentElement ?? null;
+      const notices = noticesRef.current ?? null;
+      // CSS owns wrapping/stickiness. Only the resulting heights are shared with
+      // the sticky bar and CodeMirror's separately sticky Find panel; no React layout state.
+      const syncHeights = () => {
+        surface.style.setProperty("--markdown-toolbar-height", `${bar?.offsetHeight ?? 0}px`);
+        surface.style.setProperty("--editor-notices-height", `${notices?.offsetHeight ?? 0}px`);
+      };
+      syncHeights();
+      const observer = new window.ResizeObserver(syncHeights);
+      if (bar) observer.observe(bar);
+      if (notices) observer.observe(notices);
       return () => observer.disconnect();
-    }, []);
+    }, [fileType, hasNotices]);
     useImperativeHandle(ref, () => ({
       focus: () => editorRef.current?.focus(),
       find: () => editorRef.current?.find(),
@@ -89,48 +96,52 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         className="markdown-editor-surface"
         style={resolveReaderSurfaceStyle(settings)}
       >
-        {recoveryPath && (
-          <div
-            role="status"
-            className="font-ui mb-4 px-4 py-3 rounded-surface border border-danger/30 bg-danger/10 text-danger text-sm flex items-start gap-3"
-          >
-            <span className="flex-1 min-w-0">{retainedVersionNotice(recoveryPath)}</span>
-            <button
-              type="button"
-              onClick={onSaveAsAfterError}
-              className="shrink-0 rounded-control px-2 py-0.5 font-medium text-danger hover:bg-danger/10"
-            >
-              Save As…
-            </button>
-          </div>
-        )}
-        {saveError && (
-          <div
-            role="alert"
-            className="font-ui mb-4 px-4 py-3 rounded-surface border border-danger/30 bg-danger/10 text-danger text-sm flex items-start gap-3"
-          >
-            <span className="flex-1 min-w-0">{saveError}</span>
-            {canSaveAsAfterError && (
-              <button
-                type="button"
-                onClick={onSaveAsAfterError}
-                className="shrink-0 rounded-control px-2 py-0.5 font-medium text-danger hover:bg-danger/10"
+        {hasNotices && (
+          <div ref={noticesRef} className="editor-save-notices print-hide">
+            {recoveryPath && (
+              <div
+                role="status"
+                className="font-ui px-4 py-3 rounded-surface border border-danger/30 bg-danger/10 text-danger text-sm flex items-start gap-3"
               >
-                Save As…
-              </button>
+                <span className="flex-1 min-w-0">{retainedVersionNotice(recoveryPath)}</span>
+                <button
+                  type="button"
+                  onClick={onSaveAsAfterError}
+                  className="shrink-0 rounded-control px-2 py-0.5 font-medium text-danger hover:bg-danger/10"
+                >
+                  Save As…
+                </button>
+              </div>
             )}
-            {canDismissSaveError && (
-              <button
-                type="button"
-                onClick={onDismissSaveError}
-                className="shrink-0 p-0.5 rounded-control hover:bg-danger/10 transition-colors duration-120"
-                aria-label="Dismiss error"
+            {saveError && (
+              <div
+                role="alert"
+                className="font-ui px-4 py-3 rounded-surface border border-danger/30 bg-danger/10 text-danger text-sm flex items-start gap-3"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
+                <span className="flex-1 min-w-0">{saveError}</span>
+                {canSaveAsAfterError && (
+                  <button
+                    type="button"
+                    onClick={onSaveAsAfterError}
+                    className="shrink-0 rounded-control px-2 py-0.5 font-medium text-danger hover:bg-danger/10"
+                  >
+                    Save As…
+                  </button>
+                )}
+                {canDismissSaveError && (
+                  <button
+                    type="button"
+                    onClick={onDismissSaveError}
+                    className="shrink-0 p-0.5 rounded-control hover:bg-danger/10 transition-colors duration-120"
+                    aria-label="Dismiss error"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="18" y1="6" x2="6" y2="18" />
+                      <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -142,6 +153,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           ref={editorRef}
           filePath={filePath}
           formattingControlsRef={toolbarRef}
+          stickyNoticesRef={noticesRef}
           onFormattingState={setState}
           onFormattingRefusal={onFormattingRefusal}
           onLinkFormChange={setLinkForm}

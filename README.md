@@ -20,10 +20,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/reading-dark.webp">
-  <img src="assets/readme/reading-light.webp" alt="Francis Bacon's Of Studies open in Bindars, with highlighted passages, Contents, and notes alongside the text." width="1920">
+  <img src="assets/readme/reading-light.webp" alt="Francis Bacon’s Of Studies in Bindars, with three highlighted passages, a bookmarked section in Contents, and notes beside the page." width="1350">
 </picture>
 
-*Bindars 1.6.1 on Linux.*
+*Bindars 1.9.1 on macOS.*
 
 Open a Markdown document or Fountain screenplay, mark the passages you want to
 come back to, and leave yourself a note. Reading and highlighting leave the
@@ -57,11 +57,11 @@ Choose a highlight to jump back to that passage, or export the list as Markdown.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/highlight-dark.webp">
-    <img src="assets/readme/highlight-light.webp" alt="Selecting a passage reveals four highlight colors and a Note action." width="460">
+    <img src="assets/readme/highlight-light.webp" alt="Selecting a passage reveals four highlight colors and a Note action." width="506">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/notes-dark.webp">
-    <img src="assets/readme/notes-light.webp" alt="The side panel lists a bookmark and highlighted quotations, including a saved note." width="220">
+    <img src="assets/readme/notes-light.webp" alt="Highlights &amp; notes shows a bookmark for Three kinds of books and a note on the opening sentence." width="242">
   </picture>
 </p>
 
@@ -77,7 +77,7 @@ here too, so you can export your notes when you're ready to revise.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/fountain-dark.png">
-    <img src="assets/readme/fountain-light.png" alt="A Fountain screenplay in Bindars, showing an exterior scene heading, action, character names, parentheticals, and indented dialogue." width="560">
+    <img src="assets/readme/fountain-light.png" alt="The marshland scene in Fountain script layout, with dialogue on the page and character word counts and scene navigation in Contents." width="1350">
   </picture>
 </p>
 

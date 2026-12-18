@@ -235,7 +235,12 @@ function HeaderComponent({
                 />
                 {statsSummary && !isEditing && (
                   <span className={saveWarning ? "hidden" : "truncate"}>
-                    {hasSaveFeedback && <span className="px-1" aria-hidden="true">·</span>}
+                    {hasSaveFeedback && (
+                      <span
+                        className={`px-1${!saveWarning && !isDraft && !isDirty && isSavedFlash ? " save-whisper-saved" : ""}`}
+                        aria-hidden="true"
+                      >·</span>
+                    )}
                     <span ref={progressTextRef} className="inline-block min-w-[2.5ch] text-right">0%</span>
                     {" · "}
                     {statsSummary}

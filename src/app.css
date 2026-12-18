@@ -2663,9 +2663,19 @@ body[data-printing] .print-hide {
 
 /* Writing controls share the document's existing scrolling surface. */
 .markdown-editor-surface { --markdown-bar-gap: 1.25rem; }
-.markdown-formatting-bar {
+.editor-save-notices {
   position: sticky;
   top: var(--markdown-toolbar-offset, 0px);
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.25rem 0 0.75rem;
+  background: var(--bg-primary);
+}
+.markdown-formatting-bar {
+  position: sticky;
+  top: calc(var(--markdown-toolbar-offset, 0px) + var(--editor-notices-height, 0px));
   z-index: 20;
   margin-bottom: var(--markdown-bar-gap);
   padding: .5rem 0;
@@ -2744,7 +2754,7 @@ body[data-printing] .print-hide {
 .markdown-link-actions [type="submit"] { border-color: var(--accent-indicator); color: var(--accent-text); }
 /* Find keeps its existing CodeMirror panel and keyboard ownership. */
 .markdown-editor-surface .cm-panels-top {
-  top: calc(var(--markdown-toolbar-height, 3.5rem) + var(--markdown-toolbar-offset, 0px));
+  top: calc(var(--markdown-toolbar-height, 0px) + var(--editor-notices-height, 0px) + var(--markdown-toolbar-offset, 0px));
   z-index: 19;
 }
 /* Find sits directly under the bar and takes over its gap, so the text moves no further.
@@ -2763,9 +2773,10 @@ body[data-printing] .print-hide {
    final actions into the visible window. Keep Link out of the sticky bar's
    height calculation in this context, so a tall form cannot consume it all. */
 @media (max-width: 1050px) and (max-height: 480px) {
+  .editor-save-notices { max-height: 40vh; overflow-y: auto; }
   .markdown-editor-surface {
     --markdown-panel-max-height: max(32px, calc(100dvh - var(--compact-header-space, 0px)
-      - var(--markdown-toolbar-height, 3.5rem) - var(--markdown-toolbar-offset, 0px) - 8px));
+      - var(--markdown-toolbar-height, 0px) - var(--editor-notices-height, 0px) - var(--markdown-toolbar-offset, 0px) - 8px));
   }
   .markdown-formatting-menu,
   .markdown-link-form,

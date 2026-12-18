@@ -411,6 +411,7 @@ function App() {
   const nextActionAdmissionIdRef = useRef(0);
   const startupRestoreSupersededRef = useRef(false);
   const savedFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveSuccessCountRef = useRef(0);
 
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const { visible: visiblePanels, preparePanelChange } = useReaderPanels({
@@ -581,10 +582,21 @@ function App() {
 
   // --- Editing helpers ---
 
+  const clearSavedFlash = useCallback(() => {
+    if (savedFlashTimerRef.current) {
+      clearTimeout(savedFlashTimerRef.current);
+      savedFlashTimerRef.current = null;
+    }
+    setSavedFlash(false);
+  }, []);
+
   const flashSaved = useCallback(() => {
     setSavedFlash(true);
     if (savedFlashTimerRef.current) clearTimeout(savedFlashTimerRef.current);
-    savedFlashTimerRef.current = setTimeout(() => setSavedFlash(false), 1500);
+    savedFlashTimerRef.current = setTimeout(() => {
+      savedFlashTimerRef.current = null;
+      setSavedFlash(false);
+    }, 1500);
   }, []);
 
   useEffect(() => {
@@ -706,7 +718,10 @@ function App() {
 
   const performAutosave = useCallback(async () => {
     const result = await saveCurrentEdits({ quiet: true });
-    if (isSuccessfulSave(result.status)) flashSaved();
+    if (isSuccessfulSave(result.status)) {
+      saveSuccessCountRef.current += 1;
+      flashSaved();
+    }
     return result.status;
   }, [flashSaved, saveCurrentEdits]);
 
@@ -732,6 +747,7 @@ function App() {
     captureBuffer: editor.captureSnapshotBuffer,
     bufferVersion: editor.buffer,
     onAutosave: performAutosave,
+    getSaveErrorRecovery: editor.getSaveErrorRecovery,
   });
   let saveWarning = autosaveIssue?.message ?? null;
   // The Save dialog holds the save lock without writing, and Make a copy runs
@@ -739,6 +755,8 @@ function App() {
   const showSaveProgress = editing && editor.saving && !editor.choosingSaveLocation;
   if (editor.externalChange) {
     saveWarning = AUTOSAVE_OUTSIDE_CHANGE_WARNING;
+  } else if (autosaveIssue?.kind === "error" && (editor.saveErrorRecovery === "save-as" || editor.savePathBlocked)) {
+    saveWarning = "Autosave is paused. Use Save As… to save.";
   }
 
   const getReconciliationSnapshot = useCallback((): ReconciliationSnapshot | null => {
@@ -986,10 +1004,13 @@ function App() {
   // not pause the draft's own autosave; a failure writing the active document does.
   const finishManualSave = useCallback(async (result: EditorSaveOutcome, draft: RetiringDraft | null) => {
     const failedDraftSaveAs = draft !== null && (result.status === "error" || result.status === "conflict");
-    if (!failedDraftSaveAs) recordSaveResult(result.status);
+    if (!failedDraftSaveAs) recordSaveResult(result.status, { manual: true });
     if (result.status === "conflict" && !failedDraftSaveAs) openConflictDialog("stay-editing");
     if (!adoptsWrittenDestination(result)) return;
-    if (isSuccessfulSave(result.status)) flashSaved();
+    if (isSuccessfulSave(result.status)) {
+      saveSuccessCountRef.current += 1;
+      flashSaved();
+    }
     await retireDraft(draft, result.file);
   }, [flashSaved, openConflictDialog, recordSaveResult, retireDraft]);
 
@@ -1044,8 +1065,8 @@ function App() {
           openConflictDialog("stay-editing");
           return;
         }
-        clearAutosaveIssue();
         if (filePath && !draftPath && !flushAndReadDirty()) {
+          clearAutosaveIssue();
           flashSaved();
           return;
         }
@@ -1104,9 +1125,9 @@ function App() {
       path, sessionKey: nextSessionKey, capture, previous: readyCapture ? null : previous?.changes ?? null,
     } : null;
     const initialEditorTarget = readerAnchor?.source ?? { line: 1, column: 1 };
-    // Markdown opens Edit with the anchor at its height on screen in Read. Measuring from the
+    // Open Edit with the anchor at its height on screen in Read. Measuring from the
     // screen absorbs the hint strip and a header that wraps differently in Edit.
-    const screenTopPx = readerAnchor && fileType === "markdown" && mainScrollRef.current
+    const screenTopPx = readerAnchor && mainScrollRef.current
       ? mainScrollRef.current.getBoundingClientRect().top + readerAnchor.viewportOffsetPx : null;
     editor.enterEditMode(initialContent, revision);
     editingFilePathRef.current = path;
@@ -1123,9 +1144,9 @@ function App() {
     showConflictDialogRef.current = false;
     setShowConflictDialog(false);
     saveContinuationRef.current = null;
-    setSavedFlash(false);
+    clearSavedFlash();
     if (searchVisible) closeSearch();
-  }, [closeSearch, editor.enterEditMode, searchVisible, supersedePendingOpen, supersedeReconciliation, fileType, getPublishedDocument, ownedPendingContinuity, highlights]);
+  }, [clearSavedFlash, closeSearch, editor.enterEditMode, searchVisible, supersedePendingOpen, supersedeReconciliation, fileType, getPublishedDocument, ownedPendingContinuity, highlights]);
 
   const enterEditMode = useCallback(() => {
     if (
@@ -1155,10 +1176,11 @@ function App() {
     setPendingReaderTarget(null);
     setEditorInitialPosition(null);
     setEditing(false);
-    setSavedFlash(false);
+    clearAutosaveIssue();
+    clearSavedFlash();
     editingRef.current = false;
     saveContinuationRef.current = null;
-  }, [editor.exitEditMode, supersedeReconciliation]);
+  }, [clearAutosaveIssue, clearSavedFlash, editor.exitEditMode, supersedeReconciliation]);
 
   const publishSourceReaderTarget = useCallback((
     readerTarget: ReaderAnchor | null,
@@ -1328,16 +1350,18 @@ function App() {
     if (admitted) executeAdmittedAction(admitted);
   }, [executeAdmittedAction]);
 
-  const continueAfterSuccessfulSave = useCallback((intent: SaveContinuationIntent) => {
+  const continueAfterSuccessfulSave = useCallback((intent: SaveContinuationIntent, showSavedInRead = false) => {
     saveContinuationRef.current = null;
     if (intent === "stay-editing") return;
+    const leavingToOtherAction = pendingActionRef.current !== null;
     if (editingRef.current) {
-      if (pendingActionRef.current) leaveEditKeepingContinuity(() => exitEditMode("none"));
+      if (leavingToOtherAction) leaveEditKeepingContinuity(() => exitEditMode("none"));
       else exitEditMode("saved");
     }
     editingRef.current = false;
+    if (!leavingToOtherAction && showSavedInRead) flashSaved();
     resolvePendingAction();
-  }, [exitEditMode, leaveEditKeepingContinuity, resolvePendingAction]);
+  }, [exitEditMode, flashSaved, leaveEditKeepingContinuity, resolvePendingAction]);
 
   const discardEditsAndContinue = useCallback(() => {
     saveContinuationRef.current = null;
@@ -1352,6 +1376,7 @@ function App() {
     boundaryFlushInFlightRef.current = true;
     const sessionKey = editorSessionKeyRef.current;
     const pending = pendingActionRef.current;
+    const savesBeforeExit = saveSuccessCountRef.current;
     try {
       // Saves that began before or during this departure must finish first: a
       // manual save until it has recorded its outcome, an autosave by joining
@@ -1389,8 +1414,9 @@ function App() {
         return;
       }
       if (!flushAndReadDirty()) {
-        if (result && isSuccessfulSave(result)) flashSaved();
-        continueAfterSuccessfulSave("continue");
+        const savedDuringExit = saveSuccessCountRef.current > savesBeforeExit
+          || Boolean(result && isSuccessfulSave(result));
+        continueAfterSuccessfulSave("continue", savedDuringExit);
         return;
       }
       openSaveConfirmation("continue");
@@ -1401,7 +1427,7 @@ function App() {
     } finally {
       boundaryFlushInFlightRef.current = false;
     }
-  }, [cancelPendingAction, continueAfterSuccessfulSave, editorSessionIsCurrent, flashSaved, flushAndReadDirty, flushAutosave, openConflictDialog, openSaveConfirmation, resolvePendingAction, toast]);
+  }, [cancelPendingAction, continueAfterSuccessfulSave, editorSessionIsCurrent, flushAndReadDirty, flushAutosave, openConflictDialog, openSaveConfirmation, resolvePendingAction, toast]);
   // The native close listener is registered once; this mirror keeps its async
   // autosave boundary pointed at the current session and save callbacks.
   flushBeforeContinuationRef.current = () => {
@@ -1520,36 +1546,55 @@ function App() {
     discardEditsAndContinue();
   }, [discardEditsAndContinue]);
 
+  const confirmUsesSaveAs = editor.saveErrorRecovery === "save-as"
+    || editor.savePathBlocked
+    || Boolean(autosaveIssue?.requiresSaveAs);
+
   const handleConfirmSave = useCallback(() => {
     const continuation = saveContinuationRef.current;
     if (!continuation) return;
+    const useSaveAs = confirmUsesSaveAs;
     setShowConfirmDialog(false);
     showConfirmDialogRef.current = false;
 
     return runManualSave(async () => {
-      clearAutosaveIssue();
-      const { status } = await saveCurrentEditsForSession();
-      if (status === "stale" || saveContinuationRef.current !== continuation) return;
-      recordSaveResult(status);
-      const continuationDecision = decideSaveContinuation(status);
-      if (continuationDecision === "continue") {
-        flashSaved();
-        continueAfterSuccessfulSave(continuation.intent);
-        return;
+      const sessionKey = editorSessionKeyRef.current;
+      const draftPath = currentFileIsDraftRef.current ? filePath : null;
+      const draft = useSaveAs ? retiringDraft(draftPath) : null;
+      try {
+        const result = await saveCurrentEditsForSession(useSaveAs ? { saveAs: true } : {});
+        let { status } = result;
+        if (status === "stale" || saveContinuationRef.current !== continuation) return;
+        const failedDraftSaveAs = draft !== null && (status === "error" || status === "conflict");
+        if (!failedDraftSaveAs) recordSaveResult(status, { manual: true });
+        if (isSuccessfulSave(status)) saveSuccessCountRef.current += 1;
+        if (draft && adoptsWrittenDestination(result)) {
+          await retireDraft(draft, result.file);
+          if (!editorSessionIsCurrent(sessionKey) || saveContinuationRef.current !== continuation) return;
+          if (status === "saved" && flushAndReadDirty()) status = "saved-with-newer-edits";
+        }
+        const continuationDecision = decideSaveContinuation(status);
+        if (continuationDecision === "continue") {
+          if (continuation.intent === "stay-editing") flashSaved();
+          continueAfterSuccessfulSave(continuation.intent, true);
+          return;
+        }
+        if (continuationDecision === "reconfirm") {
+          flashSaved();
+          openSaveConfirmation(continuation.intent);
+          return;
+        }
+        if (status === "conflict") {
+          openConflictDialog(continuation.intent);
+          return;
+        }
+        saveContinuationRef.current = null;
+        cancelPendingAction();
+      } finally {
+        rearmAutosave();
       }
-      if (continuationDecision === "reconfirm") {
-        flashSaved();
-        openSaveConfirmation(continuation.intent);
-        return;
-      }
-      if (status === "conflict") {
-        openConflictDialog(continuation.intent);
-        return;
-      }
-      saveContinuationRef.current = null;
-      cancelPendingAction();
     });
-  }, [cancelPendingAction, clearAutosaveIssue, recordSaveResult, runManualSave, saveCurrentEditsForSession, flashSaved, continueAfterSuccessfulSave, openConflictDialog, openSaveConfirmation]);
+  }, [cancelPendingAction, confirmUsesSaveAs, continueAfterSuccessfulSave, editorSessionIsCurrent, filePath, flashSaved, flushAndReadDirty, openConflictDialog, openSaveConfirmation, rearmAutosave, recordSaveResult, retireDraft, retiringDraft, runManualSave, saveCurrentEditsForSession]);
 
   const handleConfirmCancel = useCallback(() => {
     setShowConfirmDialog(false);
@@ -1568,27 +1613,28 @@ function App() {
     setConflictOverwritePending(true);
     return runManualSave(async () => {
       try {
-        clearAutosaveIssue();
         const { status } = await saveCurrentEditsForSession({ forceOverwrite: true });
         if (status === "stale" || saveContinuationRef.current !== continuation) return;
-        recordSaveResult(status);
+        recordSaveResult(status, { manual: true });
+        if (isSuccessfulSave(status)) saveSuccessCountRef.current += 1;
         const continuationDecision = decideSaveContinuation(status);
         if (continuationDecision === "stop") return;
 
         setShowConflictDialog(false);
         showConflictDialogRef.current = false;
-        flashSaved();
         if (continuationDecision === "reconfirm") {
+          flashSaved();
           openSaveConfirmation(continuation.intent);
           return;
         }
-        continueAfterSuccessfulSave(continuation.intent);
+        if (continuation.intent === "stay-editing") flashSaved();
+        continueAfterSuccessfulSave(continuation.intent, true);
       } finally {
         conflictOverwritePendingRef.current = false;
         setConflictOverwritePending(false);
       }
     });
-  }, [clearAutosaveIssue, recordSaveResult, runManualSave, saveCurrentEditsForSession, flashSaved, continueAfterSuccessfulSave, openSaveConfirmation]);
+  }, [recordSaveResult, runManualSave, saveCurrentEditsForSession, flashSaved, continueAfterSuccessfulSave, openSaveConfirmation]);
 
   const handleConflictReload = useCallback(async () => {
     if (conflictOverwritePendingRef.current) return;
@@ -2008,6 +2054,7 @@ function App() {
       // Watcher reloads preserve the current heading separately and intentionally
       // bypass this supersession guard.
       const openAttemptId = ++openAttemptIdRef.current;
+      clearSavedFlash();
       setPendingReaderTarget(null);
       const result = await openFilePathWithStatus(path, retryAction);
       if (openAttemptIdRef.current !== openAttemptId) return { status: "superseded" };
@@ -2027,7 +2074,7 @@ function App() {
       }
       return result;
     },
-    [openFilePathWithStatus, rememberReopenedRemoval],
+    [clearSavedFlash, openFilePathWithStatus, rememberReopenedRemoval],
   );
 
   // Session restore: reopen last file + scroll position on startup
@@ -2090,11 +2137,12 @@ function App() {
   // Home replaces the document; the guard has already settled its edits.
   // Focus mode would hide the toolbar Home lives in.
   const showHome = useCallback(() => {
+    clearSavedFlash();
     closeDocument();
     setFocusMode(false);
     setHomeEntered(true);
     void rememberHome();
-  }, [closeDocument, rememberHome]);
+  }, [clearSavedFlash, closeDocument, rememberHome]);
 
   // Preparation can finish while startup still hides the reader. Wait for
   // the same readiness gate as the JSX so this effect sees its committed DOM.
@@ -3914,11 +3962,21 @@ function App() {
       <ConfirmDialog
         visible={showConfirmDialog}
         title={fileName ? `Save changes to “${fileName}”?` : "Save changes to this document?"}
-        message="If you don't save, your changes can't be recovered."
-        confirmLabel="Save"
-        cancelLabel="Don't save"
+        message={
+          editor.saveError
+            ? `${editor.saveError} If you don't save, your changes can't be recovered.`
+            : confirmUsesSaveAs
+              ? "This document couldn't be saved to its current location. If you don't save a copy, your changes can't be recovered."
+              : "If you don't save, your changes can't be recovered."
+        }
+        confirmLabel={confirmUsesSaveAs ? "Save As…" : "Save"}
+        cancelLabel="Keep editing"
+        secondaryLabel="Don't save"
+        secondaryTone="danger"
+        secondaryPlacement="start"
         onConfirm={handleConfirmSave}
-        onCancel={handleConfirmDiscard}
+        onCancel={handleConfirmCancel}
+        onSecondary={handleConfirmDiscard}
         onDismiss={handleConfirmCancel}
       />
       <ConfirmDialog

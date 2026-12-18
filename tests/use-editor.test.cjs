@@ -1784,3 +1784,36 @@ for (const selectedPath of ["/tmp/annotated.md", "/tmp/current.md", "/tmp/curren
     } finally { rendered.cleanup(); }
   });
 }
+
+test("typing preserves an active Save As error and getSaveErrorRecovery reflects recovery state", async () => {
+  await installDom();
+  const operations = mockPendingSaveAsTransactions();
+  const rendered = renderUseEditor();
+
+  try {
+    enterEditMode(rendered, "Original");
+    updateBuffer(rendered, "Edited words");
+    const failedSave = startSave(rendered, "/tmp/read-only.md");
+    await rejectSave(operations.writes[0], failedSave, {
+      category: "readOnly",
+      operation: "saveDocument",
+      message: "This file is read-only and was not changed.",
+      detail: "EACCES",
+    });
+
+    assert.equal(rendered.api().saveErrorRecovery, "save-as");
+    assert.equal(rendered.api().getSaveErrorRecovery(), "save-as");
+
+    updateBuffer(rendered, "Edited words plus more typing");
+    assert.equal(rendered.api().saveError, "This file is read-only and was not changed.");
+    assert.equal(rendered.api().saveErrorRecovery, "save-as");
+    assert.equal(rendered.api().getSaveErrorRecovery(), "save-as");
+
+    flushSync(() => rendered.api().dismissSaveError());
+    assert.equal(rendered.api().saveError, null);
+    assert.equal(rendered.api().saveErrorRecovery, null);
+    assert.equal(rendered.api().getSaveErrorRecovery(), null);
+  } finally {
+    rendered.cleanup();
+  }
+});

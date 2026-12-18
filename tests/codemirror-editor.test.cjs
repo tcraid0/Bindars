@@ -952,7 +952,7 @@ test("the view counts as moved only after the user scrolls it", async () => {
   }
 });
 
-test("the editor opens on Read's screen height below the bar, and centres without one", async () => {
+test("the editor opens on Read's screen height with or without a formatting bar, and centres without a Read height", async () => {
   const original = EditorView.scrollIntoView;
   const scrolls = [];
   EditorView.scrollIntoView = (position, options) => {
@@ -966,7 +966,8 @@ test("the editor opens on Read's screen height below the bar, and centres withou
       ["Read's height", 250, true, { y: "start", yMargin: 250 - 50 - 58 }, 300 - 250],
       ["floored at the stuck bar", 80, true, { y: "start", yMargin: 0 }, 300 - (50 + 58)],
       ["no Read height", null, true, { y: "center" }, 0],
-      ["no formatting bar", 250, false, { y: "center" }, 0],
+      ["no formatting bar keeps Read's height", 250, false, { y: "start", yMargin: 250 - 50 }, 300 - 250],
+      ["no formatting bar without Read height centres", null, false, { y: "center" }, 0],
     ]) {
       await installDom();
       scrolls.length = 0;
@@ -1061,6 +1062,50 @@ for (const [label, initialDocument, line] of [
   } finally {
     rendered.cleanup();
     bar.remove();
+  }
+});
+
+test("sticky save notices without a formatting bar inset visible line capture", async () => {
+  await installDom();
+  const scrollRootRef = setScrollRoot({ top: 0, bottom: 400 });
+  const notices = document.createElement("div");
+  document.body.appendChild(notices);
+  notices.getBoundingClientRect = () => ({
+    x: 0, y: 0, top: 0, bottom: 90, left: 0, right: 800, width: 800, height: 90, toJSON() {},
+  });
+  const rendered = await renderEditor({
+    fileType: "fountain",
+    initialDocument: "Covered\nVisible\nBelow",
+    initialPosition: { line: 1, column: 1 },
+    scrollRootRef,
+    stickyNoticesRef: { current: notices },
+    onBufferChange() { return false; },
+  });
+
+  try {
+    const view = findEditorView(rendered.host);
+    await settleFrames();
+    const tops = [30, 100, 130];
+    view.contentDOM.querySelectorAll(".cm-line").forEach((line, index) => {
+      const top = tops[index];
+      line.getBoundingClientRect = () => ({
+        x: 0, y: top, top, bottom: top + 30, left: 0, right: 300, width: 300, height: 30, toJSON() {},
+      });
+    });
+    view.posAtCoords = () => null;
+    document.body.scrollTop = 500;
+    document.body.dispatchEvent(new window.Event("scroll"));
+
+    assert.deepEqual(rendered.ref.current.capturePosition(), {
+      cursor: { line: 1, column: 1 },
+      viewport: { line: 2, column: 1 },
+      viewportMoved: true,
+      cursorTopPx: 30,
+      viewportTopPx: 100,
+    });
+  } finally {
+    rendered.cleanup();
+    notices.remove();
   }
 });
 

@@ -11,6 +11,9 @@ interface ConfirmDialogProps {
   initialFocus?: "confirm" | "cancel";
   secondaryLabel?: string;
   secondaryTone?: "default" | "danger";
+  /** "start" puts the secondary action first, set apart at the far left, so a
+   *  destructive choice sits away from the confirm button at the far right. */
+  secondaryPlacement?: "end" | "start";
   onConfirm: () => void;
   onCancel: () => void;
   onSecondary?: () => void;
@@ -27,6 +30,7 @@ function ConfirmDialogComponent({
   initialFocus = "confirm",
   secondaryLabel,
   secondaryTone = "default",
+  secondaryPlacement = "end",
   onConfirm,
   onCancel,
   onSecondary,
@@ -36,6 +40,20 @@ function ConfirmDialogComponent({
   const confirmRef = useRef<HTMLButtonElement | null>(null);
   const messageId = useId();
   const initialFocusRef = initialFocus === "cancel" ? cancelRef : confirmRef;
+  const secondaryButton = secondaryLabel && onSecondary ? (
+    <button
+      type="button"
+      onClick={onSecondary}
+      disabled={busy}
+      className={`px-3 py-1.5 rounded-control text-sm transition-colors duration-120 disabled:opacity-50 disabled:cursor-wait ${
+        secondaryTone === "danger"
+          ? "text-danger hover:bg-danger/10"
+          : "text-text-secondary hover:bg-bg-hover"
+      }${secondaryPlacement === "start" ? " mr-auto" : ""}`}
+    >
+      {secondaryLabel}
+    </button>
+  ) : null;
 
   return (
     <DialogFrame
@@ -50,6 +68,7 @@ function ConfirmDialogComponent({
       <p id={messageId} className="text-sm text-text-secondary mb-5">{message}</p>
       {busy && <p role="status" className="text-sm text-text-secondary mb-3">Saving your changes…</p>}
       <div className="flex flex-wrap items-center justify-end gap-2 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
+        {secondaryPlacement === "start" && secondaryButton}
         <button
           ref={cancelRef}
           type="button"
@@ -68,20 +87,7 @@ function ConfirmDialogComponent({
         >
           {confirmLabel}
         </button>
-        {secondaryLabel && onSecondary && (
-          <button
-            type="button"
-            onClick={onSecondary}
-            disabled={busy}
-            className={`px-3 py-1.5 rounded-control text-sm transition-colors duration-120 disabled:opacity-50 disabled:cursor-wait ${
-              secondaryTone === "danger"
-                ? "text-danger hover:bg-danger/10"
-                : "text-text-secondary hover:bg-bg-hover"
-            }`}
-          >
-            {secondaryLabel}
-          </button>
-        )}
+        {secondaryPlacement === "end" && secondaryButton}
       </div>
     </DialogFrame>
   );

@@ -211,13 +211,17 @@ function firstVisibleTextAnchor(
   root: HTMLElement,
   scrollRoot: HTMLElement,
   content: string,
+  options?: { maxViewportOffsetPx?: number; skipStamped?: boolean },
 ): ReaderAnchor | null {
   const viewport = scrollRoot.getBoundingClientRect();
   const candidates = usefulTextCandidates(root);
   for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex += 1) {
     const candidate = candidates[candidateIndex];
+    if (options?.skipStamped && readSourcePoint(candidate.element) !== null) continue;
     const rect = candidate.element.getBoundingClientRect();
     if (rect.bottom > viewport.top && rect.top < viewport.bottom) {
+      const viewportOffsetPx = rect.top - viewport.top;
+      if (options?.maxViewportOffsetPx !== undefined && viewportOffsetPx >= options.maxViewportOffsetPx) continue;
       const bounds = sourceBoundsForElement(root, candidate.element, content, candidates);
       let occurrence = 0;
       for (let index = bounds.firstCandidateIndex; index < candidateIndex; index += 1) {
@@ -233,7 +237,7 @@ function firstVisibleTextAnchor(
       if (offset >= 0) {
         return {
           source: sourcePointAtOffset(content, offset),
-          viewportOffsetPx: rect.top - viewport.top,
+          viewportOffsetPx,
         };
       }
     }
@@ -247,28 +251,34 @@ export function captureReaderAnchor(
   activeHeadingId: string | null,
   content: string,
 ): ReaderAnchor | null {
+  const isFountain = root.classList.contains("fountain-body");
   // Markdown: the first block clear of where Edit's formatting bar will sit. The band is the
   // Contents jump height, less 1 px for rounding, so a heading Contents scrolled to is still
-  // picked. Fountain keeps its scene-heading rule.
-  const element = root.classList.contains("fountain-body")
-    ? currentHeadingElement(root, scrollRoot, activeHeadingId)
-    : firstVisibleSourceElement(root, scrollRoot, HEADING_SCROLL_MARGIN_PX - 1);
+  // picked. Fountain has no formatting bar, so the first visible block starting on screen wins.
+  const element = firstVisibleSourceElement(root, scrollRoot, isFountain ? 0 : HEADING_SCROLL_MARGIN_PX - 1);
   if (element) {
     const source = readSourcePoint(element);
     if (!source) return null;
 
     // A quote and its first paragraph share a stamp. Measure the block the restore will find.
     const restored = findSourceElement(root, source) ?? element;
-    return {
-      source,
-      viewportOffsetPx: restored.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top,
-    };
+    const viewportOffsetPx = restored.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top;
+    if (isFountain) {
+      // If an unstamped block sits visibly above the first stamped Fountain block, match it first.
+      const earlierText = firstVisibleTextAnchor(root, scrollRoot, content, {
+        maxViewportOffsetPx: viewportOffsetPx,
+        skipStamped: true,
+      });
+      if (earlierText) return earlierText;
+    }
+    return { source, viewportOffsetPx };
   }
 
   const textAnchor = firstVisibleTextAnchor(root, scrollRoot, content);
   if (textAnchor) return textAnchor;
 
-  const fallback = firstVisibleSourceElement(root, scrollRoot);
+  const fallback = firstVisibleSourceElement(root, scrollRoot)
+    ?? (isFountain ? currentHeadingElement(root, scrollRoot, activeHeadingId) : null);
   const fallbackSource = fallback ? readSourcePoint(fallback) : null;
   return fallback && fallbackSource ? {
     source: fallbackSource,
