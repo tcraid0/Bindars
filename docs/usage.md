@@ -53,20 +53,27 @@ no Markdown formatting bar.
 | **Checklist** | Turn ordinary lines or list items into a checklist. |
 | **More → Divider** | Insert a dividing line after the current block, with space to keep writing below it. |
 | **More → Italic** | Make the selected text, or the current word, italic. Choose it again to remove italic. |
-| **More → Link** | Enter the link text and put its address in **Link to**, then choose **Add link**. Selected plain text fills in the link text. |
+| **More → Link** | Enter the link text and put its address in **Link to**, then choose **Add link**. Selected plain text fills in the link text. A web address such as `example.com/page` gets `https://` added. |
 | **More → Quote** | Turn an ordinary paragraph into a quote, or remove a simple quote's markers. |
 | **More → Indent more / Indent less** | Move supported list items one level in or out. |
 | **More → Mark done / Mark not done** | Mark the task on the cursor's line done, or open it again (Cmd+L). |
 | **Styled / Plain** | Change how Markdown looks while writing. This does not change the file's text. |
 
-Type some text before choosing Bold or Italic. You can also select a phrase,
-including its punctuation. On an empty line, or where there is no word at the
-cursor, these actions leave the text alone and explain that you need to select text. They do not
-turn on a style for the next words you type.
+Choose Bold or Italic with the cursor in a word, or select a phrase first.
+If you start at the end of a word, the cursor moves past the closing marks
+so you can keep typing in plain text. Choose the same style again there to
+remove it. On an empty line or away from a word or its closing marks,
+Bindars asks you to select text first.
 
 To change existing lines, select them first. For a heading, use one ordinary
 line. For a list, select the lines and choose Bullets or Numbered. Pasted
-bullet symbols such as `•` can be converted with Bullets.
+bullet symbols such as `•` can be converted with Bullets or Checklist.
+
+To link words quickly, select them and paste a web address that starts with
+`https://`, `http://` or `www.`. One Undo brings the words back. Inside code,
+an existing link, or bold or italic text, the address pastes as text.
+Use the full web address, including `https://`, for links to online Markdown
+or Fountain files. Without it, Bindars treats those paths as local documents.
 
 To make a sub-item, put the cursor in a list item after another item, then
 choose **More → Indent more**. This also works in numbered lists, including under

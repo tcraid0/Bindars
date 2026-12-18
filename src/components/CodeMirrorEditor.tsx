@@ -24,7 +24,7 @@ import {
 } from "./markdown-decorations";
 
 import {
-  FORMATTING_SHORTCUTS, LINK_STALE_REASON, refusalResult, COMPOSITION_REASON, executeFormattingCommand, formattingToolbarState, beginLinkCommand, applyLinkCommand, cancelLinkCommand, linkCommandIsCurrent,
+  FORMATTING_SHORTCUTS, LINK_STALE_REASON, refusalResult, COMPOSITION_REASON, executeFormattingCommand, formattingToolbarState, beginLinkCommand, applyLinkCommand, cancelLinkCommand, linkCommandIsCurrent, pasteLinkCommand,
   type FormattingCommand, type FormattingToolbarState, type EmphasisCommandResult,
   type LinkCommandIntent, type LinkCommandInput,
 } from "./markdown-formatting-commands";
@@ -571,6 +571,12 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
                 else reportReason("Use the formatting bar for supported Markdown formatting.");
                 return true;
               },
+              // A web address pasted over selected words links them. Anything
+              // else, and any selection Link would refuse, pastes as usual.
+              paste(event, editorView) {
+                const pasted = event.clipboardData?.getData("text/plain");
+                return !!pasted && !compositionActive && pasteLinkCommand(editorView, pasted);
+              },
             }) : [],
             keymap.of([...editorDefaultKeymap, ...historyKeymap, ...searchKeymap]),
             EditorView.updateListener.of((update) => {
@@ -700,6 +706,36 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
       };
       host.addEventListener("compositionstart", compositionStart);
       host.addEventListener("compositionend", compositionEnd);
+      // On macOS, WebKit does not focus a clicked button, yet the click still
+      // takes focus from the text: the caret keeps blinking and typing lands,
+      // but Enter and shortcuts go to the page. When a press outside the text
+      // leaves focus on the page itself with the selection still in the text,
+      // hand focus back. Focus that went to a control, a field, a menu or a
+      // dialog was chosen and stays there.
+      let pointerTookFocus = false;
+      const pointerDown = (event: PointerEvent) => {
+        pointerTookFocus = event.button === 0 && createdView.hasFocus
+          && !(event.target instanceof Node && createdView.contentDOM.contains(event.target));
+      };
+      const cancelPointer = () => { pointerTookFocus = false; };
+      // This runs ahead of the click's own handlers, so a dialog or menu they
+      // open takes focus from the text and can return it there.
+      const pointerDone = () => {
+        if (!pointerTookFocus) return;
+        pointerTookFocus = false;
+        const active = document.activeElement;
+        const selection = document.getSelection();
+        if (viewRef.current !== createdView || createdView.hasFocus
+          || (active && active !== document.body && !active.contains(createdView.dom))
+          || !selection || !createdView.contentDOM.contains(selection.anchorNode)
+          || !createdView.contentDOM.contains(selection.focusNode)
+          || document.querySelector('[aria-modal="true"]')) return;
+        createdView.focus();
+      };
+      document.addEventListener("pointerdown", pointerDown, true);
+      document.addEventListener("pointerup", pointerDone, true);
+      document.addEventListener("pointercancel", cancelPointer, true);
+      window.addEventListener("blur", cancelPointer);
       scheduleFeedback();
       adoptExternalDocumentRef.current = (capturedDocument, externalDocument) => {
         publishPendingChanges();
@@ -752,6 +788,10 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         if (feedbackFrame !== null) window.cancelAnimationFrame(feedbackFrame);
         host.removeEventListener("compositionstart", compositionStart);
         host.removeEventListener("compositionend", compositionEnd);
+        document.removeEventListener("pointerdown", pointerDown, true);
+        document.removeEventListener("pointerup", pointerDone, true);
+        document.removeEventListener("pointercancel", cancelPointer, true);
+        window.removeEventListener("blur", cancelPointer);
         if (publicationTimer) clearTimeout(publicationTimer);
         publicationTimer = null;
         pendingPublication = false;

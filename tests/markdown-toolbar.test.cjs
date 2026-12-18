@@ -40,6 +40,12 @@ test('toolbar pointer command retains reversed selection, focus, history and the
   const r = await render();
   try {
     r.view.dispatch({selection:EditorSelection.single(10,6)});
+    // Clicking empty space around the buttons must not blur the editor in WebKit.
+    for (const gap of [r.host.querySelector('[data-markdown-controls]'), r.host.querySelector('[role="toolbar"]')]) {
+      const press = new window.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      gap.dispatchEvent(press);
+      assert.equal(press.defaultPrevented, true);
+    }
     const bold = r.button('Bold');
     const down = new window.MouseEvent('mousedown',{bubbles:true,cancelable:true});
     bold.dispatchEvent(down); assert.equal(down.defaultPrevented,true);
@@ -414,9 +420,14 @@ test('a live Link form reports validation once inline and preserves fields durin
     r.view.dispatch({selection:{anchor:0,head:5}});flushSync(()=>r.ref.current.beginLink());
     const form=r.host.querySelector('form'), destination=form.querySelector('[name="destination"]');
     assert.equal(document.getElementById(destination.getAttribute('aria-describedby')).textContent,
-      'A web address (https://…), an email (mailto:name@example.com), a heading in this document (#plan), or another document (notes.md).');
+      'A web address (example.com/page), an email (mailto:name@example.com), a heading in this document (#plan), or another document (notes.md).');
     inputField(destination,'javascript:bad');submitForm(form);
     assert.ok(form.querySelector('[role="alert"]'));assert.equal(form.querySelector('[role="alert"]').textContent, 'Start a web address with https://, or use one of the kinds listed above.');
+    // The form's own paragraph rule sets a colour, so the error needs a rule of its own to show as one.
+    assert.equal(form.querySelector('[role="alert"]').tagName, 'P');
+    const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/app.css'), 'utf8');
+    assert.match(css, /\.markdown-link-form p\s*\{[^}]*color:\s*var\(--text-secondary\)/);
+    assert.match(css, /\.markdown-link-form p\[role="alert"\]\s*\{[^}]*color:\s*var\(--danger\)/);
     assert.deepEqual(r.refusals,[],'form validation must not also emit a toast');
     inputField(destination,'https://example.com');
     form.dispatchEvent(new window.CompositionEvent('compositionstart',{bubbles:true}));submitForm(form);
@@ -425,6 +436,54 @@ test('a live Link form reports validation once inline and preserves fields durin
     form.dispatchEvent(new window.CompositionEvent('compositionend',{bubbles:true}));submitForm(form);
     assert.equal(r.view.state.sliceDoc(),'[label](<https://example.com>)');assert.deepEqual(r.refusals,[]);
   } finally {r.cleanup();}
+});
+
+test('cancelling Link puts the caret or selection back in the text before focusing it', async () => {
+  for (const [anchor, head, cancel] of [[14, 14, 'Escape'], [12, 17, 'Escape'], [14, 14, 'Cancel'], [12, 17, 'Cancel'], [11, 11, 'Cancel']]) {
+    const r = await render('alpha beta\n\ngamma delta');
+    try {
+      r.view.dispatch({ selection: EditorSelection.single(anchor, head) });
+      flushSync(() => r.ref.current.beginLink());
+      const form = r.host.querySelector('form');
+      assert.ok(form.contains(document.activeElement));
+      // While a field has focus, WebKit keeps the page's selection in the form.
+      // Focused in that state, the text gets its caret at the very top, so the
+      // selection has to be back in the text by the time focus arrives.
+      document.getSelection().collapse(form.querySelector('label'), 1);
+      const page = document.getSelection();
+      const pageSelection = () => r.view.contentDOM.contains(page.anchorNode)
+        ? [r.view.posAtDOM(page.anchorNode, page.anchorOffset), r.view.posAtDOM(page.focusNode, page.focusOffset)] : null;
+      assert.equal(pageSelection(), null);
+      let whenFocused;
+      const focus = r.view.contentDOM.focus;
+      r.view.contentDOM.focus = function (...args) { whenFocused = pageSelection(); return focus.apply(this, args); };
+      if (cancel === 'Escape') key(document.activeElement, 'Escape'); else r.click('Cancel');
+      assert.ok(!r.host.querySelector('form'));
+      assert.deepEqual(whenFocused, [anchor, head]);
+      assert.ok(document.activeElement === r.view.contentDOM);
+      assert.deepEqual(pageSelection(), [anchor, head]);
+      assert.deepEqual([r.view.state.selection.main.anchor, r.view.state.selection.main.head], [anchor, head]);
+      assert.equal(r.view.state.sliceDoc(), 'alpha beta\n\ngamma delta');
+      assert.equal(undoDepth(r.view.state), 0);
+    } finally { r.cleanup(); }
+  }
+});
+
+test('Bold from a word\'s end shows as on, and choosing it again there removes it', async () => {
+  const r = await render('alpha');
+  try {
+    r.view.dispatch({ selection: { anchor: 5 } }); await frame();
+    r.click('Bold'); await frame();
+    assert.equal(r.view.state.sliceDoc(), '**alpha**');
+    assert.equal(r.view.state.selection.main.head, 9);
+    assert.equal(r.button('Bold').getAttribute('aria-pressed'), 'true');
+    assert.equal(r.button('Bold').getAttribute('aria-disabled'), 'false');
+    r.click('Bold'); await frame();
+    assert.equal(r.view.state.sliceDoc(), 'alpha');
+    assert.equal(r.view.state.selection.main.head, 5);
+    assert.equal(r.button('Bold').getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(r.refusals, []);
+  } finally { r.cleanup(); }
 });
 
 test('genuine Link target changes retire permanently through selection restoration and Undo', async () => {

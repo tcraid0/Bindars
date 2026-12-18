@@ -2750,6 +2750,8 @@ body[data-printing] .print-hide {
   color: var(--text-primary);
 }
 .markdown-link-form p { width: 100%; margin: 0; font-size: 12px; color: var(--text-secondary); }
+/* The rule above outranks a colour utility on the paragraph, so the error is named here. */
+.markdown-link-form p[role="alert"] { color: var(--danger); }
 .markdown-link-actions { display: flex; gap: .5rem; }
 .markdown-link-actions [type="submit"] { border-color: var(--accent-indicator); color: var(--accent-text); }
 /* Find keeps its existing CodeMirror panel and keyboard ownership. */

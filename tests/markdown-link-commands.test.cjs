@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EditorSelection, StateEffect } = require('@codemirror/state');
 const { undo, redo, undoDepth } = require('@codemirror/commands');
-const { beginLinkCommand, applyLinkCommand, cancelLinkCommand, applyEmphasisCommand } = require('../.tmp/workspace-tests/src/components/markdown-formatting-commands.js');
+const { beginLinkCommand, applyLinkCommand, cancelLinkCommand, applyEmphasisCommand, pasteLinkCommand } = require('../.tmp/workspace-tests/src/components/markdown-formatting-commands.js');
 const { useSpec, withView } = require('./_helpers/markdown-command-view.cjs');
 const { markdownArticle } = require('./_helpers/markdown-reader.cjs');
 const context = { filePath: '/workspace/note.md', session: 1 };
@@ -175,13 +175,96 @@ test('ordinary typing after Link requires fresh authoritative reader validation'
 test('Link explains invalid text and addresses in plain English without an edit', () => {
   for (const [input, reason] of [
     [{label:'two\nlines',destination:'https://example.com'}, 'Enter the link text on one line.'],
-    [{label:'label',destination:'www.example.com'}, 'Start a web address with https://, or use one of the kinds listed above.'],
+    [{label:'label',destination:'notes.pdf'}, 'Start a web address with https://, or use one of the kinds listed above.'],
   ]) useSpec('|', {}, view => {
     const before = view.state;
     const result = submit(view, input);
     assert.equal(result.applied, false); assert.equal(result.reason, reason);
     assert.ok(view.state === before); assert.equal(undoDepth(view.state), 0);
   });
+});
+
+test('a web address typed without https:// is accepted only in shapes a file name does not take', () => {
+  const href = (destination, owner = context) => useSpec('[[label]]', {}, view => {
+    const result = submit(view, { label: 'label', destination }, owner);
+    return result.applied ? markdownArticle(view.state.sliceDoc()).querySelector('a').getAttribute('href') : null;
+  });
+  for (const [destination, expected] of [
+    ['example.com', 'https://example.com'],
+    ['example.com/page', 'https://example.com/page'],
+    [' Example.COM/Page ', 'https://Example.COM/Page'],
+    ['example.org?x=1#top', 'https://example.org?x=1#top'],
+    ['www.example.de', 'https://www.example.de'],
+    ['example.de/pfad', 'https://example.de/pfad'],
+    ['en.wikipedia.org/wiki/Markdown', 'https://en.wikipedia.org/wiki/Markdown'],
+    ['example.com/a b', 'https://example.com/a%20b'],
+  ]) {
+    assert.equal(href(destination), expected, destination);
+    // A web address needs no saved file to be valid.
+    assert.equal(href(destination, { filePath: null, session: 1 }), expected, destination);
+  }
+  // A name that could be a file, and hosts that need the explicit form, are still refused.
+  for (const destination of ['www.pdf', 'www.txt', 'www.example', 'notes.pdf', 'main.rs', 'example.de', 'example', 'a.b', 'localhost/page', '192.168.0.1/admin',
+    'example.com:8080/x', 'user@example.com', 'example..com', '-bad.com', '.com', 'example.com\\path', 'example.com/%0a']) {
+    assert.equal(href(destination), null, destination);
+  }
+  // A document's name keeps meaning a document, with or without a file to resolve it against.
+  for (const destination of ['notes.md', 'example.com/readme.md', 'www.example.com/scene.fountain']) {
+    assert.equal(href(destination), destination, destination);
+    assert.equal(href(destination, { filePath: null, session: 1 }), null, destination);
+  }
+});
+
+test('a web address pasted over selected plain words links them as one history action', () => {
+  useSpec('before [[a*b label]] after', {}, view => {
+    const selection = view.state.selection;
+    assert.equal(pasteLinkCommand(view, ' https://example.com/a(b)?x=1&y=2\n'), true);
+    assert.equal(view.state.sliceDoc(), 'before [a\\*b label](<https://example.com/a(b)?x=1&amp;y=2>) after');
+    assert.equal(view.state.sliceDoc(view.state.selection.main.head), ' after');
+    const link = markdownArticle(view.state.sliceDoc()).querySelector('a');
+    assert.equal(link.textContent, 'a*b label');
+    assert.equal(link.getAttribute('href'), 'https://example.com/a(b)?x=1&y=2');
+    assert.equal(undoDepth(view.state), 1);
+    undo(view);
+    assert.equal(view.state.sliceDoc(), 'before a*b label after');
+    assert.ok(view.state.selection.eq(selection));
+    redo(view);
+    assert.equal(markdownArticle(view.state.sliceDoc()).querySelectorAll('a').length, 1);
+  });
+  for (const [pasted, expected] of [['HTTP://example.com', 'http://example.com'], ['www.example.com/docs', 'https://www.example.com/docs']]) {
+    useSpec('[[label]]', {}, view => {
+      assert.equal(pasteLinkCommand(view, pasted), true, pasted);
+      assert.equal(markdownArticle(view.state.sliceDoc()).querySelector('a').getAttribute('href'), expected);
+    });
+  }
+  withView('one\r\n\r\nlabel', EditorSelection.single(5, 10), { lineSeparator: '\r\n' }, view => {
+    assert.equal(pasteLinkCommand(view, 'https://example.com'), true);
+    assert.equal(view.state.sliceDoc(), 'one\r\n\r\n[label](<https://example.com>)');
+  });
+});
+
+test('any other paste, and a selection Link would refuse, is left to the ordinary paste', () => {
+  const untouched = (spec, pasted, options = {}, prepare) => useSpec(spec, options, view => {
+    prepare?.(view);
+    const before = view.state;
+    assert.equal(pasteLinkCommand(view, pasted), false, `${spec} <- ${pasted}`);
+    assert.equal(view.state, before);
+    assert.equal(undoDepth(view.state), 0);
+  });
+  // Not one web address.
+  for (const pasted of ['www.pdf', 'www.txt', 'plain words', 'example.com', 'see https://example.com', 'https://example.com and more', 'https://example.com\nhttps://example.org',
+    'https://', 'https://exa\tmple.com', 'javascript:alert(1)', 'mailto:person@example.com', 'file:///a.md', 'notes.md', '#heading', '']) {
+    untouched('[[label]]', pasted);
+  }
+  // Nothing selected, or words Link does not take.
+  for (const spec of ['label|', '[[one\ntwo]]', '`[[code]]`', '[la[[bel]]](https://example.org)', '**bo[[ld]]**', '[[a\\*b]]', '[[https://example.org]]',
+    '---\nkey: [[value]]\n---\n\nbody', '[[  ]]']) {
+    untouched(spec, 'https://example.com');
+  }
+  untouched('[[label]]', 'https://example.com', { readOnly: true });
+  untouched('[[label]]', 'https://example.com', {}, view => Object.defineProperty(view, 'composing', { value: true }));
+  untouched('[[label]] more', 'https://example.com', {}, view => view.dispatch({
+    selection: EditorSelection.create([EditorSelection.range(0, 5), EditorSelection.range(6, 10)]) }));
 });
 
 test('Link asks for plain words when the selection crosses source lines', () => {
