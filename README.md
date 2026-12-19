@@ -23,7 +23,7 @@
   <img src="assets/readme/reading-light.webp" alt="Francis Bacon’s Of Studies in Bindars, with three highlighted passages, a bookmarked section in Contents, and notes beside the page." width="1350">
 </picture>
 
-*Bindars 1.9.1 on macOS.*
+*Bindars on macOS.*
 
 Open a Markdown document or Fountain screenplay, mark the passages you want to
 come back to, and leave yourself a note. Reading and highlighting leave the

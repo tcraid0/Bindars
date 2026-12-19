@@ -1,16 +1,20 @@
 ## Downloads
 
-- **Mac (Apple Silicon)** — `Bindars_1.9.1_aarch64.dmg` requires macOS 15.0 or newer.
+- **Mac (Apple Silicon)** — `Bindars_1.9.2_aarch64.dmg` requires macOS 15.0 or newer.
 - **Linux (x86_64)** — Install the `.deb` with `sudo apt install ./Bindars_*_amd64.deb`.
 
 Use `SHA256SUMS-macos.txt` to verify the Mac download or `SHA256SUMS` for the Debian package. Bindars downloads the other Mac files (`.app.tar.gz`, `.sig` and `latest.json`) for in-app updates.
 
-## Changes in 1.9.1
+## Changes in 1.9.2
 
 This maintenance update keeps your documents, highlights, notes and settings in their existing formats.
 
 - Save errors stay visible as you scroll. If Bindars needs a new location, you can choose **Save As…** or **Keep editing** when leaving Edit.
 - Switching between Read and Edit keeps your place within long Fountain scenes.
+- Switching themes or cancelling the Link form keeps your place in the editor. Paste a web address over selected words to turn them into a link.
+- If you apply Bold or Italic with the cursor at the end of a word, the next words use regular text. Turning pasted bullet points into a checklist removes the extra bullets.
+- In Styled view, completed tasks show a checkmark and dim slightly. Your file still uses ordinary Markdown.
+- Highlights, bookmarks, Copy, search, theme changes and the Read/Edit switch now give brief visual feedback. A progress bar tracks update downloads. **Reader settings → Reduced effects** and your system’s reduced motion setting turn off the animations.
 - The unsaved indicator is quieter while you type. When Bindars saves your changes as you return to Read, **Saved** appears briefly.
 - Bindars now uses `serde_json` 1.0.157. It fixes three issues in the JSON parser, including a [stack overflow when reading malformed data](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).
 - The Markdown editor, bundled fonts and the app's background task library have received patch updates.
@@ -71,4 +75,4 @@ On Linux, keep getting updates from the [download page](https://github.com/tcrai
 
 ## Verification scope
 
-On Apple Silicon, the workspace and Rust tests passed, including a separate save check on a temporary exFAT volume. We also checked the dependencies, update manifest signatures, third-party notices and parser performance in JavaScriptCore. The unsigned Mac app passed bundle validation, and the development build showed 1.9.1 on Home.
+We checked the editor and interface changes in WebKit on Apple Silicon with simulated file, clipboard and update operations. The checks covered all four themes, keyboard editing and both reduced motion settings. These checks do not exercise the native Mac installer or a live update.
