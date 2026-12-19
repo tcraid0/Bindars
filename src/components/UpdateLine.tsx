@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useId, useRef, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { UpdatePhase, UpdateReport } from "../hooks/useUpdates";
 import { DownloadProgress } from "./DownloadProgress";
 import { UPDATE_PRIVACY_NOTE } from "../lib/updates";
@@ -28,14 +28,14 @@ interface UpdateLineProps {
 const UPDATE_ICON = "M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5";
 const LINK = "text-accent-text hover:underline rounded-control px-1";
 
-// A circle of arrow: look again for something newer.
 function checkButton(onClick: () => void) {
   return (
     <button type="button" onClick={onClick} aria-label="Check for Updates" title="Check for Updates"
-      className="grid place-items-center size-6 rounded-control hover:bg-bg-hover hover:text-text-primary transition-colors duration-120">
+      className="update-check inline-flex items-center gap-1 min-h-6 px-1.5 rounded-control text-accent-text hover:bg-bg-hover transition-colors duration-120">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d={UPDATE_ICON} />
       </svg>
+      Check for Updates
     </button>
   );
 }
@@ -86,18 +86,27 @@ function lineText(updates: UpdateLineUpdates, version: string): ReactNode {
 // so it never covers a document and is reached with Tab like any other control.
 function AutomaticQuestion({ firstRun, onAnswer }: { firstRun: boolean; onAnswer: (turnOn: boolean) => void }) {
   const id = useId();
+  const [expanded, setExpanded] = useState(false);
   return (
     <div role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-detail`}
       className={`update-question max-w-md text-xs text-text-muted mt-2 ${firstRun ? "mx-auto text-center" : "px-3"}`}>
       <p id={`${id}-title`} className="text-text-secondary font-medium">Download updates automatically?</p>
       <p id={`${id}-detail`} className="mt-0.5">
-        Bindars checks about once a day and downloads new versions; you choose when to restart. {UPDATE_PRIVACY_NOTE} You can change this later in the Bindars menu.
+        Bindars checks GitHub about once a day. You choose when to restart.
       </p>
       <div className={`flex gap-1 mt-1 ${firstRun ? "justify-center" : "-ml-1"}`}>
         <button type="button" onClick={() => onAnswer(true)} className={LINK}>Turn On</button>
-        <span aria-hidden="true">·</span>
+        {dot}
         <button type="button" onClick={() => onAnswer(false)} className={LINK}>No Thanks</button>
+        {dot}
+        <button type="button" aria-expanded={expanded} aria-controls={`${id}-more`}
+          onClick={() => setExpanded(value => !value)} className={LINK}>
+          {expanded ? "Show less" : "Learn more"}
+        </button>
       </div>
+      <p id={`${id}-more`} hidden={!expanded} className="mt-1">
+        {UPDATE_PRIVACY_NOTE} You can change this later in the Bindars menu.
+      </p>
     </div>
   );
 }
@@ -114,7 +123,7 @@ function UpdateLineComponent({ version, updates, firstRun }: UpdateLineProps) {
       lineRef.current?.querySelector<HTMLElement>("button")?.focus();
     }
   }, [asking]);
-  const lineClass = `flex items-center gap-1 text-xs text-text-muted ${firstRun ? "justify-center mt-2" : "mt-8 px-3"}`;
+  const lineClass = `flex flex-wrap items-center gap-1 min-h-6 text-xs text-text-muted ${firstRun ? "justify-center mt-2" : "mt-8 px-3"}`;
   if (!updates || !updates.supported) {
     return <div className={lineClass}><span>Bindars {version}</span></div>;
   }
@@ -125,7 +134,7 @@ function UpdateLineComponent({ version, updates, firstRun }: UpdateLineProps) {
   const text = greeted ? `Updated to Bindars ${justUpdated}` : lineText(updates, version);
   const actions: ReactNode[] = [];
   if (greeted) {
-    actions.push(dot, linkButton("What’s New", openDownloadPage), checkButton(check));
+    actions.push(dot, linkButton("What’s New", openDownloadPage), dot, checkButton(check));
   } else {
     switch (updates.phase.kind) {
       case "idle":

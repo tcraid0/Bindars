@@ -449,7 +449,7 @@ test("a launch onto Home focuses its heading after the startup screen; a chosen 
   } finally { chosen.cleanup(); opener.remove(); }
 });
 
-test("the foot of the page names the version, with a symbol that checks for updates where Bindars can", async () => {
+test("the foot of the page names the version and shows Check for Updates where supported", async () => {
   await installDom();
   for (const props of [{}, { recentFiles }]) {
     const checks = [];
@@ -470,9 +470,8 @@ test("the foot of the page names the version, with a symbol that checks for upda
     try {
       assert.match(view.host.textContent, /Bindars 1\.8\.1/);
       const check = view.host.querySelector('button[aria-label="Check for Updates"]');
-      assert.ok(check, "the symbol is a named button");
       assert.equal(check.getAttribute("title"), "Check for Updates");
-      assert.equal(check.textContent, "");
+      assert.equal(check.textContent, "Check for Updates");
       click(check);
       assert.deepEqual(checks, ["inline"]);
     } finally { view.cleanup(); }

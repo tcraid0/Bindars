@@ -14,6 +14,7 @@ const {
 } = require("../.tmp/workspace-tests/src/lib/updates.js");
 const { useUpdates } = require("../.tmp/workspace-tests/src/hooks/useUpdates.js");
 const { UpdateLine } = require("../.tmp/workspace-tests/src/components/UpdateLine.js");
+const { ToastProvider, useToast } = require("../.tmp/workspace-tests/src/components/ToastProvider.js");
 const { Header } = require("../.tmp/workspace-tests/src/components/Header.js");
 const { renderComponent, click } = require("./_helpers/component-view.cjs");
 const { installDom } = require("./_helpers/dom.cjs");
@@ -59,11 +60,17 @@ async function mountUpdates(t, { ipc = {}, storeGet = async () => null, storeSet
   const root = createRoot(host);
   const mounted = {
     api: null, restartRequests: 0, notifications: [], saved, commands, unmounted: false,
+    alerts: () => Array.from(host.querySelectorAll('[role="alert"]'), el => el.textContent),
   };
   function Probe() {
+    const { toast } = useToast();
+    mounted.toast = toast;
     mounted.api = useUpdates({
       requestRestartForUpdate: () => { mounted.restartRequests += 1; return restartResult; },
-      notify: (message, variant) => { mounted.notifications.push([message, variant]); },
+      notify: (message, variant) => {
+        mounted.notifications.push([message, variant]);
+        return toast(message, variant);
+      },
       currentVersion: "1.6.4",
     });
     return React.createElement("div");
@@ -74,7 +81,7 @@ async function mountUpdates(t, { ipc = {}, storeGet = async () => null, storeSet
     await act(async () => root.unmount());
     host.remove();
   };
-  await act(async () => root.render(React.createElement(Probe)));
+  await act(async () => root.render(React.createElement(ToastProvider, null, React.createElement(Probe))));
   t.after(mounted.unmount);
   await settle();
   return mounted;
@@ -285,6 +292,10 @@ test("a check that cannot run or fails says so, and a busy one stays silent", as
   assert.equal(failed.api.phase.kind, "idle");
   assert.equal(failed.api.problem, "Couldn't check for updates.");
   assert.deepEqual(failed.notifications, [["Couldn't check for updates. Try again later.", "error"]]);
+  assert.deepEqual(failed.alerts(), ["Couldn't check for updates. Try again later."]);
+  await act(async () => { failed.api.checkNow("inline"); });
+  await settle();
+  assert.deepEqual(failed.alerts(), [], "Home now reports the result inline");
 
   const inline = await mountUpdates(t, {
     ipc: { check_for_update: () => { throw { kind: "failed", detail: "offline" }; } },
@@ -304,7 +315,7 @@ test("a check that cannot run or fails says so, and a busy one stays silent", as
   assert.deepEqual(busy.notifications, []);
 });
 
-test("a download the user asked for again is reported when it fails, and succeeds on retry", async (t) => {
+test("retrying a failed download clears only its own alert, even after repeated failures", async (t) => {
   let download = deferred();
   const mounted = await mountUpdates(t, {
     ipc: { check_for_update: () => AVAILABLE, download_update: () => download.promise },
@@ -317,6 +328,16 @@ test("a download the user asked for again is reported when it fails, and succeed
   await settle();
   assert.deepEqual(mounted.api.phase, AVAILABLE);
   assert.deepEqual(mounted.notifications, [["Couldn't download the update. Try again later.", "error"]]);
+  assert.deepEqual(mounted.alerts(), ["Couldn't download the update. Try again later."]);
+  await act(async () => { mounted.toast("Couldn't save the document.", "error"); });
+
+  download = deferred();
+  await act(async () => { mounted.api.retryDownload(); });
+  await settle();
+  assert.deepEqual(mounted.alerts(), ["Couldn't save the document."], "the stale warning leaves when retry starts");
+  await act(async () => { download.reject({ kind: "failed", detail: "connection lost" }); });
+  await settle();
+  assert.deepEqual(mounted.alerts(), ["Couldn't save the document.", "Couldn't download the update. Try again later."]);
 
   download = deferred();
   await act(async () => { mounted.api.retryDownload(); });
@@ -325,6 +346,7 @@ test("a download the user asked for again is reported when it fails, and succeed
   await act(async () => { download.resolve(null); });
   await settle();
   assert.deepEqual(mounted.api.phase, READY);
+  assert.deepEqual(mounted.alerts(), ["Couldn't save the document."]);
   assert.equal(mounted.restartRequests, 0);
 });
 
@@ -511,7 +533,7 @@ async function renderLine(props = {}) {
   return view;
 }
 
-test("the resting line shows the version and a symbol that checks in place", async (t) => {
+test("the resting line shows the version and a labeled button that checks in place", async (t) => {
   await installDom();
   const calls = lineCalls();
   const view = await renderLine({ updates: lineUpdates(calls) });
@@ -519,7 +541,7 @@ test("the resting line shows the version and a symbol that checks in place", asy
     assert.match(view.host.textContent, /Bindars 1\.8\.2/);
     assert.ok(view.host.querySelector('[role="status"]'), "the changing text is announced politely");
     const check = view.host.querySelector('button[aria-label="Check for Updates"]');
-    assert.ok(check, "the symbol is a named button");
+    assert.equal(check.textContent, "Check for Updates");
     assert.equal(check.getAttribute("title"), "Check for Updates");
     click(check);
     assert.deepEqual(calls.checks, ["inline"]);
@@ -532,7 +554,7 @@ test("a failed check explains itself and offers Try Again", async (t) => {
   const view = await renderLine({ updates: lineUpdates(calls, { problem: "Couldn't check for updates.", justUpdated: "1.8.2" }) });
   try {
     assert.equal(view.host.querySelector('[role="status"]').textContent, "Bindars 1.8.2 · Couldn't check for updates.");
-    assert.ok(!view.host.querySelector('button[aria-label="Check for Updates"]'), "the symbol makes way for the answer");
+    assert.ok(!view.host.querySelector('button[aria-label="Check for Updates"]'), "the button makes way for the answer");
     click(lineButton(view.host, "Try Again"));
     assert.deepEqual(calls.checks, ["inline"]);
   } finally { view.cleanup(); }
@@ -663,8 +685,24 @@ test("the automatic-update question sits under the Home version line and keeps k
     const group = view.host.querySelector('[role="group"]');
     assert.ok(group, "the question is part of Home, not a floating card");
     assert.equal(document.getElementById(group.getAttribute("aria-labelledby")).textContent, "Download updates automatically?");
-    assert.match(document.getElementById(group.getAttribute("aria-describedby")).textContent, /downloads new versions; you choose when to restart/);
+    assert.equal(document.getElementById(group.getAttribute("aria-describedby")).textContent,
+      "Bindars checks GitHub about once a day. You choose when to restart.");
     assert.ok(view.host.firstElementChild.querySelector('button[aria-label="Check for Updates"]'), "the version line comes first");
+    const learn = lineButton(group, "Learn more");
+    const details = document.getElementById(learn.getAttribute("aria-controls"));
+    assert.equal(learn.getAttribute("aria-expanded"), "false");
+    assert.ok(details.hidden);
+    learn.focus();
+    click(learn);
+    assert.equal(learn.getAttribute("aria-expanded"), "true");
+    assert.ok(!details.hidden);
+    assert.match(details.textContent, /GitHub sees your internet address. Your documents are never sent/);
+    assert.match(details.textContent, /Bindars menu/);
+    click(lineButton(group, "Show less"));
+    assert.ok(details.hidden);
+    assert.ok(document.activeElement === learn);
+    assert.deepEqual(answers, [], "opening the details never makes a choice");
+    assert.deepEqual(calls.checks, [], "reading the details never starts a check");
     const turnOn = lineButton(view.host, "Turn On");
     turnOn.focus();
     click(turnOn);
