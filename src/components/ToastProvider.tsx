@@ -13,7 +13,8 @@ interface Toast {
 }
 
 interface ToastContextValue {
-  toast: (message: string, variant?: ToastVariant) => void;
+  /** Returns a function that dismisses just the notification created by this call. */
+  toast: (message: string, variant?: ToastVariant) => () => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -51,12 +52,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         const next = [...prev, { id, message, variant, context }];
         return next.length > MAX_TOASTS ? next.slice(next.length - MAX_TOASTS) : next;
       });
-      if (variant === "error") return;
-      const timerId = setTimeout(() => {
-        dismiss(id);
-        timersRef.current.delete(id);
-      }, AUTO_DISMISS_MS);
-      timersRef.current.set(id, timerId);
+      const close = () => dismiss(id);
+      if (variant !== "error") timersRef.current.set(id, setTimeout(close, AUTO_DISMISS_MS));
+      return close;
     },
     [dismiss],
   );

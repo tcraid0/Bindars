@@ -55,7 +55,7 @@ interface ProgressPayload {
 
 interface UseUpdatesArgs {
   requestRestartForUpdate: () => "accepted" | "busy";
-  notify: (message: string, variant: "success" | "error" | "info") => void;
+  notify: (message: string, variant: "success" | "error" | "info") => () => void;
   /** The running version, so a finished update can greet itself. */
   currentVersion: string | null;
 }
@@ -78,6 +78,7 @@ export function useUpdates(args: UseUpdatesArgs) {
   // Callbacks decide from these refs, which change with the state rather than
   // on the next render, so two quick clicks cannot both start an operation.
   const phaseRef = useRef<UpdatePhase>(IDLE);
+  const dismissRetryError = useRef<(() => void) | null>(null);
   const autoCheckRef = useRef(false);
   const autoCheckChangedRef = useRef(false);
   const restartingRef = useRef(false);
@@ -87,6 +88,11 @@ export function useUpdates(args: UseUpdatesArgs) {
   argsRef.current = args;
 
   const setPhase = useCallback((next: UpdatePhase) => {
+    // Retrying from Home, the toolbar or the menu supersedes the last failure.
+    if (dismissRetryError.current && (next.kind === "checking" || next.kind === "downloading")) {
+      dismissRetryError.current();
+      dismissRetryError.current = null;
+    }
     phaseRef.current = next;
     setPhaseState(next);
   }, []);
@@ -165,7 +171,7 @@ export function useUpdates(args: UseUpdatesArgs) {
         setPhase({ kind: "available", current, version, installable: true });
         if (isBusy(error)) return;
         console.warn("[updates] Download failed:", error);
-        if (report) argsRef.current.notify(DOWNLOAD_FAILED_TOAST, "error");
+        if (report) dismissRetryError.current = argsRef.current.notify(DOWNLOAD_FAILED_TOAST, "error");
         return;
       }
       stopProgress();
@@ -262,7 +268,7 @@ export function useUpdates(args: UseUpdatesArgs) {
         if (isBusy(error)) return;
         console.warn("[updates] Check failed:", error);
         setProblem(CHECK_PROBLEM);
-        if (report === "toast") argsRef.current.notify(CHECK_FAILED_TOAST, "error");
+        if (report === "toast") dismissRetryError.current = argsRef.current.notify(CHECK_FAILED_TOAST, "error");
       });
   }, [macos, setPhase, handleCheckResult]);
 

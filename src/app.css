@@ -1084,6 +1084,12 @@ button:active:not(:disabled),
 
 .bookmark-icon { transition: transform 150ms ease-out, fill-opacity 150ms, color 150ms; }
 @media (prefers-reduced-motion: no-preference) {
+  html:not(.reduced-motion) .update-check svg {
+    transition: transform 160ms ease-out;
+  }
+  html:not(.reduced-motion) .update-check:is(:hover, :focus-visible) svg {
+    transform: rotate(25deg);
+  }
   html:not(.reduced-motion) button:active .bookmark-icon {
     transform: translateY(-1px);
     transition: none;

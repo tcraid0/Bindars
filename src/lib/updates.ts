@@ -17,7 +17,7 @@ export const ASKED_LOCAL_KEY = "bindars-updates-asked";
 export const LAUNCH_COUNT_KEY = "updates:launch-count";
 export const RELEASES_URL = "https://github.com/tcraid0/Bindars/releases/latest";
 export const UPDATE_PROGRESS_EVENT = "bindars://update-progress";
-export const UPDATE_PRIVACY_NOTE = "Checking contacts GitHub, which sees your internet address. Your documents are never sent.";
+export const UPDATE_PRIVACY_NOTE = "GitHub sees your internet address. Your documents are never sent.";
 
 export function checkForUpdate(manual: boolean): Promise<UpdateCheck> {
   return invoke<UpdateCheck>("check_for_update", { manual });
