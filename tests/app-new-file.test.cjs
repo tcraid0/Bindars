@@ -6563,6 +6563,25 @@ async function typeHighlightNote(rendered, text) {
   });
 }
 
+test('a new highlight sweeps once, without waiting for a save or replaying on repaint', async () => {
+  const save = deferred();
+  const rendered = await renderContinuityApp({ annotationWrite: () => save.promise });
+  try {
+    await selectReaderParagraph(rendered);
+    flushSync(() => rendered.host.querySelector('[aria-label="Highlight Green"]').click());
+    const mark = await waitFor(() => rendered.host.querySelector('mark.annotation-highlight-green.annotation-fresh') || assert.fail('missing sweep'));
+    assert.equal(rendered.annotationWrites.length, 1);
+    mark.dispatchEvent(new window.Event('bindars:diagram-rendered', { bubbles: true }));
+    await waitFor(() => assert.ok(!mark.isConnected));
+    assert.ok(rendered.host.querySelector('mark.annotation-highlight-green'));
+    assert.ok(!rendered.host.querySelector('.annotation-fresh'));
+  } finally {
+    save.resolve();
+    window.getSelection().removeAllRanges();
+    await rendered.cleanup();
+  }
+});
+
 for (const focus of [false, true]) {
   test(`App color highlight keeps panel/Focus state; Note opens and focuses exactly one note (Focus=${focus})`, async () => {
     const rendered = await renderContinuityApp();
@@ -8779,6 +8798,400 @@ test("autosave in the draft adoption gap uses the published draft path", async (
   } finally {
     creation.resolve(successfulDraftWrite(""));
     context.mock.timers.reset();
+    await rendered.cleanup();
+  }
+});
+
+test("read-only save failure updates header warning, keeps sticky recovery, and offers Save As / Keep editing / Don't save on exit", async () => {
+  const rendered = await renderContinuityApp();
+  try {
+    dispatchShortcut("e");
+    await waitFor(() => assert.ok(rendered.host.querySelector(".cm-editor")));
+    const words = `${rendered.diskContent()}\nRead-only edits to recover`;
+    updateEditor(rendered.host, words);
+    await waitForEditorPublication();
+
+    rendered.failNextFileWrite({
+      category: "readOnly",
+      operation: "saveDocument",
+      message: "This file is read-only and was not changed.",
+      detail: "/tmp/continuity.md has mode 0444",
+    });
+    dispatchShortcut("s");
+
+    await waitFor(() => {
+      const notices = rendered.host.querySelector(".editor-save-notices");
+      assert.ok(notices);
+      assert.match(notices.textContent, /This file is read-only and was not changed/);
+    });
+    const warning = rendered.host.querySelector('[aria-label^="Save warning:"]');
+    assert.ok(warning);
+    assert.match(warning.textContent, /Autosave is paused\. Use Save As… to save\./);
+    assert.doesNotMatch(warning.textContent, /Save manually to continue/);
+
+    // Typing more preserves the Save As error banner and recovery.
+    const moreWords = `${words}\nStill typing`;
+    updateEditor(rendered.host, moreWords);
+    await waitForEditorPublication();
+    assert.match(rendered.host.querySelector(".editor-save-notices").textContent, /read-only and was not changed/);
+
+    // Leaving Edit offers Save As… at the far right, Keep editing beside it,
+    // and Don't save set apart at the far left, in that tab order.
+    dispatchShortcut("e");
+    const dialog = await waitFor(() => {
+      const candidate = document.querySelector('[role="dialog"]');
+      assert.ok(candidate);
+      return candidate;
+    });
+    assert.match(dialog.textContent, /This file is read-only and was not changed\./);
+    assert.equal(document.activeElement?.textContent?.trim(), "Save As…");
+    const dialogButtons = Array.from(dialog.querySelectorAll("button"));
+    assert.deepEqual(dialogButtons.map((b) => b.textContent.trim()), ["Don't save", "Keep editing", "Save As…"]);
+    assert.ok(dialogButtons.every((b) => b.parentElement === dialogButtons[0].parentElement), "one button row");
+    const [discardBtn, keepBtn, saveAsBtn] = dialogButtons;
+    assert.equal(discardBtn.classList.contains("text-danger"), true);
+    assert.equal(discardBtn.classList.contains("mr-auto"), true, "Don't save is pushed away from Save As…");
+    assert.equal(saveAsBtn.classList.contains("text-danger"), false);
+    assert.equal(keepBtn.classList.contains("text-danger"), false);
+    // Tab from the primary wraps to Don't save; Shift+Tab returns to it.
+    assert.equal(dispatchWindowKey("Tab").defaultPrevented, true);
+    assert.ok(document.activeElement === discardBtn);
+    assert.equal(dispatchWindowKey("Tab", { shiftKey: true }).defaultPrevented, true);
+    assert.ok(document.activeElement === saveAsBtn);
+
+    // Escape keeps editing.
+    dispatchWindowKey("Escape");
+    await waitFor(() => assert.ok(!document.querySelector('[role="dialog"]')));
+    assert.ok(rendered.host.querySelector(".cm-editor"));
+    assert.equal(findEditorView(rendered.host).state.sliceDoc(), moreWords);
+    assert.equal(rendered.diskContent().includes("Still typing"), false);
+
+    // Keep editing stays in Edit and preserves text and paused warning.
+    dispatchShortcut("e");
+    const keepDialog = await waitFor(() => document.querySelector('[role="dialog"]') || assert.fail("expected dialog"));
+    clickButton(rendered.host, "Keep editing", keepDialog);
+    await waitFor(() => assert.ok(!document.querySelector('[role="dialog"]')));
+    assert.equal(findEditorView(rendered.host).state.sliceDoc(), moreWords);
+    assert.match(rendered.host.querySelector('[aria-label^="Save warning:"]').textContent, /Use Save As…/);
+
+    // Choosing Save As… and cancelling the native picker keeps edits and paused warning.
+    dispatchShortcut("e");
+    const dialog2 = await waitFor(() => {
+      const candidate = document.querySelector('[role="dialog"]');
+      assert.ok(candidate);
+      return candidate;
+    });
+    rendered.setSaveDialogPath(null);
+    clickButton(rendered.host, "Save As…", dialog2);
+    await waitFor(() => assert.ok(!document.querySelector('[role="dialog"]')));
+    assert.ok(rendered.host.querySelector(".cm-editor"));
+    assert.equal(findEditorView(rendered.host).state.sliceDoc(), moreWords);
+    assert.match(rendered.host.querySelector('[aria-label^="Save warning:"]').textContent, /Use Save As…/);
+    assert.ok(!rendered.host.querySelector('[aria-label="Saved"]'));
+
+    // Choosing Save As… with a writable destination saves, exits Edit, and briefly shows Saved in Read.
+    dispatchShortcut("e");
+    const dialog3 = await waitFor(() => {
+      const candidate = document.querySelector('[role="dialog"]');
+      assert.ok(candidate);
+      return candidate;
+    });
+    rendered.setSaveDialogPath("/tmp/writable-copy.md");
+    clickButton(rendered.host, "Save As…", dialog3);
+    await waitFor(() => assert.ok(!rendered.host.querySelector(".cm-editor")));
+    assert.equal(rendered.fileWrites().at(-1).path, "/tmp/writable-copy.md");
+    assert.equal(rendered.diskContent(), moreWords);
+    assert.ok(rendered.host.querySelector('[aria-label="Saved"]'));
+    assert.ok(!rendered.host.querySelector('[aria-label^="Save warning:"]'));
+  } finally {
+    await rendered.cleanup();
+  }
+});
+
+// Edits the open document and fails Save with an error only Save As… can recover.
+async function failSaveNeedingSaveAs(rendered, words) {
+  dispatchShortcut("e");
+  await waitFor(() => assert.ok(rendered.host.querySelector(".cm-editor")));
+  updateEditor(rendered.host, words);
+  await waitForEditorPublication();
+
+  rendered.failNextFileWrite({
+    category: "permissionDenied",
+    operation: "saveDocument",
+    message: "Access denied",
+    detail: "EACCES",
+  });
+  dispatchShortcut("s");
+  await waitFor(() => assert.match(rendered.host.textContent, /access was denied/));
+}
+
+test("pending navigation after a Save As error honors Keep editing, cancelled Save As, and successful Save As", async () => {
+  const rendered = await renderContinuityApp();
+  try {
+    const words = `${rendered.diskContent()}\nPending nav edits`;
+    await failSaveNeedingSaveAs(rendered, words);
+
+    // Request New -> Keep editing cancels New and preserves text.
+    dispatchShortcut("n");
+    const dialog1 = await waitFor(() => document.querySelector('[role="dialog"]') || assert.fail("expected dialog"));
+    assert.equal(document.activeElement?.textContent?.trim(), "Save As…");
+    clickButton(rendered.host, "Keep editing", dialog1);
+    await waitFor(() => assert.ok(!document.querySelector('[role="dialog"]')));
+    assert.equal(findEditorView(rendered.host).state.sliceDoc(), words);
+
+    // Request New -> Save As… cancelled cancels New and preserves text.
+    dispatchShortcut("n");
+    const dialog2 = await waitFor(() => document.querySelector('[role="dialog"]') || assert.fail("expected dialog"));
+    rendered.setSaveDialogPath(null);
+    clickButton(rendered.host, "Save As…", dialog2);
+    await waitFor(() => assert.ok(!document.querySelector('[role="dialog"]')));
+    assert.equal(findEditorView(rendered.host).state.sliceDoc(), words);
+
+    // Request New -> Save As… succeeded writes the copy and completes New without flashing Saved.
+    dispatchShortcut("n");
+    const dialog3 = await waitFor(() => document.querySelector('[role="dialog"]') || assert.fail("expected dialog"));
+    rendered.setSaveDialogPath("/tmp/saved-before-new.md");
+    clickButton(rendered.host, "Save As…", dialog3);
+    await waitFor(() => assert.equal(findEditorView(rendered.host).state.sliceDoc(), ""));
+    assert.equal(rendered.fileWrites().at(-1).path, "/tmp/saved-before-new.md");
+    assert.equal(rendered.fileWrites().at(-1).content, words);
+    assert.ok(!rendered.host.querySelector('[aria-label="Saved"]'));
+  } finally {
+    await rendered.cleanup();
+  }
+});
+
+test("pending New after a Save As error completes on Don't save without writing the discarded text", async () => {
+  const rendered = await renderContinuityApp();
+  try {
+    const original = rendered.diskContent();
+    const words = `${original}\nWords to throw away`;
+    await failSaveNeedingSaveAs(rendered, words);
+    const writesBefore = rendered.fileWrites().length;
+    const dialogsBefore = rendered.saveDialogs().length;
+
+    dispatchShortcut("n");
+    const dialog = await waitFor(() => document.querySelector('[role="dialog"]') || assert.fail("expected dialog"));
+    assert.deepEqual(
+      Array.from(dialog.querySelectorAll("button")).map((b) => b.textContent.trim()),
+      ["Don't save", "Keep editing", "Save As…"],
+    );
+    clickButton(rendered.host, "Don't save", dialog);
+
+    await waitFor(() => assert.equal(findEditorView(rendered.host).state.sliceDoc(), ""));
+    assert.ok(!document.querySelector('[role="dialog"]'));
+    assert.equal(rendered.saveDialogs().length, dialogsBefore, "Don't save never asks where to save");
+    assert.ok(
+      rendered.fileWrites().slice(writesBefore).every((write) => !write.content.includes("Words to throw away")),
+      "the discarded text is never written",
+    );
+    assert.equal(rendered.diskContent(), original);
+    assert.ok(!rendered.host.querySelector('[aria-label="Saved"]'));
+  } finally {
+    await rendered.cleanup();
+  }
+});
+
+test("manual non-Save-As save failure updates header warning without claiming manual save will continue", async () => {
+  const rendered = await renderContinuityApp();
+  try {
+    dispatchShortcut("e");
+    await waitFor(() => assert.ok(rendered.host.querySelector(".cm-editor")));
+    updateEditor(rendered.host, `${rendered.diskContent()}\nTransient failure`);
+    await waitForEditorPublication();
+
+    rendered.failNextFileWrite({
+      category: "resourceUnavailable",
+      operation: "saveDocument",
+      message: "Temporarily unavailable",
+      detail: "EAGAIN",
+    });
+    dispatchShortcut("s");
+
+    await waitFor(() => assert.match(rendered.host.textContent, /temporarily unavailable/));
+    const warning = rendered.host.querySelector('[aria-label^="Save warning:"]');
+    assert.ok(warning);
+    assert.equal(warning.textContent, "Autosave is paused. Couldn't save.");
+    assert.doesNotMatch(warning.textContent, /Save manually to continue/);
+
+    // Leaving Edit still offers Don't save, Keep editing, Save, with Save focused at the far right.
+    dispatchShortcut("e");
+    const dialog = await waitFor(() => document.querySelector('[role="dialog"]') || assert.fail("expected dialog"));
+    assert.deepEqual(
+      Array.from(dialog.querySelectorAll("button")).map((b) => b.textContent.trim()),
+      ["Don't save", "Keep editing", "Save"],
+    );
+    assert.equal(document.activeElement?.textContent?.trim(), "Save");
+    clickButton(rendered.host, "Don't save", dialog);
+    await waitFor(() => assert.ok(!rendered.host.querySelector(".cm-editor")));
+    assert.ok(!rendered.host.querySelector('[aria-label="Saved"]'));
+    assert.ok(!rendered.host.querySelector('[aria-label^="Save warning:"]'), "discard ends the paused edit session");
+  } finally {
+    await rendered.cleanup();
+  }
+});
+
+test("leaving Edit flashes Saved in Read only when saving pending edits to the same document", async (context) => {
+  const rendered = await renderContinuityApp();
+  try {
+    // Clean exit does not flash Saved.
+    dispatchShortcut("e");
+    await waitFor(() => assert.ok(rendered.host.querySelector(".cm-editor")));
+    dispatchShortcut("e");
+    await waitFor(() => assert.ok(rendered.host.querySelector("article")));
+    assert.ok(!rendered.host.querySelector('[aria-label="Saved"]'));
+
+    // Dirty exit saves pending edits and briefly flashes Saved in Read, then clears after 1500ms.
+    dispatchShortcut("e");
+    await waitFor(() => assert.ok(rendered.host.querySelector(".cm-editor")));
+    context.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    const updated = `${rendered.diskContent()}\nSaved on exit to Read`;
+    updateEditor(rendered.host, updated);
+    dispatchShortcut("e");
+    await waitFor(() => assert.ok(rendered.host.querySelector("article")));
+    assert.equal(rendered.diskContent(), updated);
+    assert.ok(rendered.host.querySelector('[aria-label="Saved"]'));
+    await act(async () => context.mock.timers.tick(1500));
+    assert.ok(!rendered.host.querySelector('[aria-label="Saved"]'));
+
+    // Unrelated navigation (Home) clears Saved immediately before the 1.5s timer expires.
+    dispatchShortcut("e");
+    await waitFor(() => assert.ok(rendered.host.querySelector(".cm-editor")));
+    const updatedAgain = `${updated}\nSecond exit save`;
+    updateEditor(rendered.host, updatedAgain);
+    dispatchShortcut("e");
+    await waitFor(() => assert.ok(rendered.host.querySelector("article")));
+    assert.ok(rendered.host.querySelector('[aria-label="Saved"]'));
+    clickButton(rendered.host, "Home");
+    await waitFor(() => assert.ok(rendered.host.querySelector(".empty-state")));
+    assert.ok(!rendered.host.querySelector('[aria-label="Saved"]'));
+  } finally {
+    context.mock.timers.reset();
+    await rendered.cleanup();
+  }
+});
+
+test("leaving Edit while an autosave fails after Undo back to clean shows no Saved or stale warning in Read", async () => {
+  // Only the autosave is pending: no manual Save waits beside it to record an
+  // outcome. Leaving must report what that write did, and it wrote nothing.
+  const rendered = await renderContinuityApp();
+  const autosaveWrite = deferred();
+  try {
+    const initial = rendered.diskContent();
+    dispatchShortcut("e");
+    await waitFor(() => assert.ok(rendered.host.querySelector(".cm-editor")));
+    rendered.deferNextWrite(autosaveWrite);
+    updateEditor(rendered.host, `${initial}\nWords the autosave tries to write`);
+    await waitForEditorPublication();
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 2650)));
+    await waitFor(() => assert.ok(autosaveWrite.args));
+
+    const view = findEditorView(rendered.host);
+    flushSync(() => assert.equal(undo(view), true));
+    assert.equal(view.state.sliceDoc(), initial);
+    dispatchShortcut("e");
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    assert.ok(rendered.host.querySelector(".cm-editor"), "leaving waits for the autosave write");
+
+    await act(async () => autosaveWrite.reject(new Error("Autosave unavailable while leaving")));
+    await waitFor(() => assert.ok(!rendered.host.querySelector(".cm-editor")));
+    await waitFor(() => assert.ok(rendered.host.querySelector("article")));
+    assert.ok(!document.querySelector('[role="dialog"]'), "the clean buffer needs no question");
+    assert.equal(rendered.fileWrites().length, 1);
+    assert.equal(rendered.diskContent(), initial);
+    assert.ok(!rendered.host.querySelector('[aria-label="Saved"]'), "a failed write must not flash Saved");
+    assert.ok(!rendered.host.querySelector('[aria-label^="Save warning:"]'), "there is nothing left to save in Read");
+  } finally {
+    autosaveWrite.resolve({ conflict: false, canonicalPath: "/tmp/continuity.md", name: "continuity.md", currentRevision: { mtimeMs: 2, size: 0, contentHash: "r2" } });
+    await rendered.cleanup();
+  }
+});
+
+test("Fountain long scene opens Edit on the visible repeated dialogue line and returns it to the same screen height", async () => {
+  const lines = [
+    "Title: Long Script",
+    "",
+    "INT. STAGE - NIGHT",
+    "",
+  ];
+  for (let i = 0; i < 20; i += 1) {
+    lines.push("ALICE", "Wait.", "");
+  }
+  const source = lines.join("\n");
+  const rendered = await renderContinuityApp({
+    requestedPath: "/tmp/long-scene.fountain",
+    initialContent: source,
+    readySelector: ".fountain-scene-heading",
+  });
+
+  // Lay out every reader block, including the article Read remounts after Edit:
+  // each block sits at a fixed place in the document, so its screen top follows
+  // the shared scroll root. The first block starts 120 px into the document.
+  const BLOCK_SELECTOR = "h1, h3, p, hr";
+  const MAIN_TOP = 50;
+  const DOCUMENT_TOP = 120;
+  const BLOCK_PITCH = 40;
+  const READ_OFFSET = 18;
+  const main = rendered.host.querySelector("main");
+  const originalRect = HTMLElement.prototype.getBoundingClientRect;
+  const rect = (top, height, width) => ({
+    x: 0, y: top, top, bottom: top + height, left: 0, right: width, width, height, toJSON() {},
+  });
+  const readerBlocks = () => Array.from(rendered.host.querySelectorAll(`article.fountain-body :is(${BLOCK_SELECTOR})`));
+  const documentTop = (block) => {
+    const index = readerBlocks().indexOf(block);
+    return index < 0 ? null : DOCUMENT_TOP + index * BLOCK_PITCH;
+  };
+  HTMLElement.prototype.getBoundingClientRect = function getBoundingClientRect() {
+    if (this === main) return rect(MAIN_TOP, 400, 800);
+    const top = documentTop(this);
+    if (top === null) return originalRect.call(this);
+    return rect(MAIN_TOP + top - main.scrollTop, 30, 600);
+  };
+
+  try {
+    const dialogues = Array.from(rendered.host.querySelectorAll("article.fountain-body p.fountain-dialogue"));
+    assert.equal(dialogues.length, 20);
+    const targetDialogue = dialogues[14];
+    const targetDocumentTop = documentTop(targetDialogue);
+    // Read sits with the 15th "Wait." 18 px below the top of the reader.
+    const readScrollTop = targetDocumentTop - READ_OFFSET;
+    Object.defineProperties(main, {
+      scrollTop: { value: readScrollTop, writable: true, configurable: true },
+      clientHeight: { value: 400, configurable: true },
+      scrollHeight: { value: 3000, configurable: true },
+    });
+    assert.equal(targetDialogue.getBoundingClientRect().top - MAIN_TOP, READ_OFFSET);
+
+    const expectedLine = Number(targetDialogue.dataset.bindarsSourceLine);
+    assert.ok(expectedLine > 40, `expected line deep in scene, got ${expectedLine}`);
+
+    dispatchShortcut("e");
+    await waitFor(() => assert.ok(rendered.host.querySelector(".cm-editor")));
+    const view = findEditorView(rendered.host);
+    const cursorLine = view.state.doc.lineAt(view.state.selection.main.head).number;
+    assert.equal(cursorLine, expectedLine, "Edit must open on the visible repeated dialogue line, not the scene heading");
+
+    // Edit lays out differently from Read and leaves the shared root elsewhere.
+    // No scroll event fires, so this is not the writer moving the viewport.
+    main.scrollTop = 37;
+
+    dispatchShortcut("e");
+    await waitFor(() => assert.ok(rendered.host.querySelector("article.fountain-body")));
+    const restoredDialogue = rendered.host.querySelectorAll("article.fountain-body p.fountain-dialogue")[14];
+    assert.notEqual(restoredDialogue, targetDialogue, "Read remounts its article after Edit");
+    assert.equal(Number(restoredDialogue.dataset.bindarsSourceLine), expectedLine);
+    await waitFor(() => assert.equal(main.scrollTop, readScrollTop));
+    assert.equal(
+      restoredDialogue.getBoundingClientRect().top - MAIN_TOP,
+      READ_OFFSET,
+      "the same repeated dialogue block returns to its height on screen in Read",
+    );
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = originalRect;
+    delete main.scrollTop;
+    delete main.clientHeight;
+    delete main.scrollHeight;
     await rendered.cleanup();
   }
 });

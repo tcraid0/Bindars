@@ -35,7 +35,7 @@ function renderComponent(Component, props) {
   };
 }
 
-test("SaveWhisper shows unsaved text before its existing fading Saved confirmation", async () => {
+test("SaveWhisper shows muted unsaved text before its existing fading Saved confirmation", async () => {
   await installDom();
   const rendered = renderComponent(SaveWhisper, {
     dirty: true,
@@ -44,12 +44,69 @@ test("SaveWhisper shows unsaved text before its existing fading Saved confirmati
   });
 
   try {
-    assert.equal(rendered.host.querySelector('[aria-label="Unsaved changes"]').textContent.trim(), "Unsaved changes");
+    const unsaved = rendered.host.querySelector('[aria-label="Unsaved changes"]');
+    assert.equal(unsaved.textContent.trim(), "Unsaved changes");
+    assert.equal(unsaved.classList.contains("text-text-muted"), true);
+    assert.equal(unsaved.classList.contains("text-accent-text"), false);
     rendered.rerender({ dirty: false, saved: true, warning: null });
     const saved = rendered.host.querySelector('[aria-label="Saved"]');
     assert.ok(saved);
     assert.equal(saved.textContent, "Saved");
     assert.equal(saved.classList.contains("save-whisper-saved"), true);
+  } finally {
+    rendered.cleanup();
+  }
+});
+
+test("Header shows fading Saved beside reading stats in Read mode", async () => {
+  await installDom();
+  const rendered = renderComponent(Header, {
+    fileName: "notes.md",
+    filePath: "/tmp/notes.md",
+    theme: "light",
+    isEditing: false,
+    isDraft: false,
+    isDirty: false,
+    isSavedFlash: true,
+    saveWarning: null,
+    canSave: false,
+    canToggleEdit: true,
+    statsSummary: "120 words · 1 min read",
+    progressTextRef: React.createRef(),
+    onCycleTheme() {},
+    onNewFile() {},
+    onOpenFile() {},
+    onShowShortcuts() {},
+    onToggleSidebar() {},
+    onToggleToc() {},
+    onToggleReaderControls() {},
+    onGoBack() {},
+    onGoForward() {},
+    onGoHome() {},
+    onToggleEdit() {},
+    onSave() {},
+    onToggleAnnotations() {},
+    onPrint() {},
+    onPresent() {},
+    canPresent: false,
+    fileType: "markdown",
+    sidebarVisible: false,
+    tocVisible: false,
+    notesVisible: false,
+    readerControlsVisible: false,
+    readerControlsId: "rc",
+    readerControlsTriggerRef: React.createRef(),
+    canGoBack: false,
+    canGoForward: false,
+    atHome: false,
+    hasAnnotations: false,
+  });
+
+  try {
+    const saved = rendered.host.querySelector('[aria-label="Saved"]');
+    assert.ok(saved);
+    assert.equal(saved.textContent, "Saved");
+    assert.match(rendered.host.textContent, /Saved·0% · 120 words · 1 min read/);
   } finally {
     rendered.cleanup();
   }

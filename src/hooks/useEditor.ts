@@ -88,6 +88,7 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
   const expectedRevisionRef = useRef<FileRevision | null>(null);
   const recoveryRequiredRef = useRef(false);
   const blockedSaveRef = useRef<BlockedSavePath | null>(null);
+  const saveErrorRecoveryRef = useRef<SaveErrorRecovery>(null);
   const editSessionRef = useRef(0);
   const savingSessionRef = useRef<number | null>(null);
   const flushPendingBufferRef = useRef(flushPendingBuffer);
@@ -100,6 +101,7 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
     expectedRevisionRef.current = expectedRevision;
     recoveryRequiredRef.current = false;
     blockedSaveRef.current = null;
+    saveErrorRecoveryRef.current = null;
     setState({
       buffer: content,
       dirty: false,
@@ -115,7 +117,10 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
   const updateBuffer = useCallback((content: string): boolean => {
     const dirty = recoveryRequiredRef.current || content !== originalContentRef.current;
     bufferRef.current = content;
-    const keepSaveError = recoveryRequiredRef.current || blockedSaveRef.current !== null;
+    const keepSaveError = recoveryRequiredRef.current
+      || blockedSaveRef.current !== null
+      || saveErrorRecoveryRef.current === "save-as";
+    if (!keepSaveError) saveErrorRecoveryRef.current = null;
     setState((prev) => ({
       ...prev,
       buffer: content,
@@ -288,6 +293,7 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
       originalContentRef.current = savedBuffer;
       recoveryRequiredRef.current = true;
       blockedSaveRef.current = null;
+      saveErrorRecoveryRef.current = null;
       setState((prev) => ({
         ...prev,
         saving: false,
@@ -303,6 +309,7 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
 
     if (result.conflict) {
       recoveryRequiredRef.current = true;
+      saveErrorRecoveryRef.current = null;
       setState((prev) => ({
         ...prev,
         saving: false,
@@ -319,6 +326,7 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
     expectedRevisionRef.current = result.currentRevision;
     recoveryRequiredRef.current = false;
     blockedSaveRef.current = null;
+    saveErrorRecoveryRef.current = null;
     const hasNewerEdits = bufferRef.current !== savedBuffer;
     setState((prev) => ({
       ...prev,
@@ -350,12 +358,14 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
     }
     const blocked = blockedSaveRef.current !== null;
     const showError = !quiet || described.recovery !== null || blocked;
+    const nextRecovery: SaveErrorRecovery = showError ? (blocked ? "save-as" : described.recovery) : null;
+    saveErrorRecoveryRef.current = nextRecovery;
     setState((prev) => ({
       ...prev,
       saving: false,
       dirty: recoveryRequiredRef.current || prev.dirty,
       saveError: showError ? described.message : null,
-      saveErrorRecovery: showError ? described.recovery : null,
+      saveErrorRecovery: nextRecovery,
       savePathBlocked: blocked,
     }));
     return "error";
@@ -389,6 +399,7 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
     const blocked = blockedSaveRef.current;
     if (!blocked || blocked.path !== filePath) return null;
     recoveryRequiredRef.current = true;
+    saveErrorRecoveryRef.current = "save-as";
     setState((prev) => ({
       ...prev,
       saving: false,
@@ -419,6 +430,7 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
 
       const expectedRevision = expectedRevisionRef.current;
       if (!options?.force && expectedRevision === null) {
+        saveErrorRecoveryRef.current = null;
         setState((prev) => ({
           ...prev,
           saving: false,
@@ -512,6 +524,7 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
       if (editSessionRef.current !== editSession) return { status: "stale" };
       if (!selectedPath) {
         if (!syncCurrentSession(editSession)) return { status: "stale" };
+        saveErrorRecoveryRef.current = previousSaveErrorRecovery;
         setState((prev) => ({
           ...prev,
           saving: false,
@@ -524,6 +537,7 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
       const normalizedPath = normalizeDocumentSavePath(selectedPath, options?.extension);
       if (normalizedPath.status === "error") {
         if (!syncCurrentSession(editSession)) return { status: "stale" };
+        saveErrorRecoveryRef.current = "save-as";
         setState((prev) => ({
           ...prev,
           saving: false,
@@ -590,6 +604,7 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
     expectedRevisionRef.current = null;
     recoveryRequiredRef.current = false;
     blockedSaveRef.current = null;
+    saveErrorRecoveryRef.current = null;
     setState({
       buffer: null,
       dirty: false,
@@ -604,12 +619,17 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
 
   const dismissSaveError = useCallback(() => {
     if (blockedSaveRef.current) return;
+    saveErrorRecoveryRef.current = null;
     setState((prev) => ({
       ...prev,
       saveError: null,
       saveErrorRecovery: null,
     }));
   }, []);
+
+  const getSaveErrorRecovery = useCallback((): SaveErrorRecovery => (
+    blockedSaveRef.current ? "save-as" : saveErrorRecoveryRef.current
+  ), []);
 
   // Consumers should depend on the members they use, not this per-render result object.
   return {
@@ -622,6 +642,7 @@ export function useEditor(flushPendingBuffer?: FlushPendingBuffer) {
     externalChange: state.externalChange,
     recoveryPath: state.recoveryPath,
     savePathBlocked: state.savePathBlocked,
+    getSaveErrorRecovery,
     enterEditMode,
     updateBuffer,
     flushAndReadBuffer,

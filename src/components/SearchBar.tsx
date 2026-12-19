@@ -62,9 +62,7 @@ function SearchBarComponent({
   return (
     // In-flow at every count, so crossing a limit or opening a passage never
     // moves the page, and the bar never covers the first line of a narrow page.
-    <div className="search-bar print-hide relative self-end shrink-0 mt-2 mr-3.5 max-w-[calc(100%-1.75rem)] z-30 flex items-center gap-2 surface-raised rounded-surface px-3 py-2"
-      style={{ animation: "searchBarIn 150ms cubic-bezier(0.2, 0, 0, 1)" }}
-    >
+    <div className="search-bar print-hide relative self-end shrink-0 mt-2 mr-3.5 max-w-[calc(100%-1.75rem)] z-30 flex items-center gap-2 surface-raised rounded-surface px-3 py-2">
       <input
         ref={inputRef}
         type="text"

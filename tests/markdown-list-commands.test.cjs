@@ -86,13 +86,48 @@ test('half-open and reversed selections leave adjacent prose outside the list', 
   }
 });
 
-test('glyphs are converted only by explicit Bullets and do not imply hierarchy', () => {
+test('glyphs are converted only by explicit Bullets or Checklist and do not imply hierarchy', () => {
   useSpec('[[• a\n◦ b\n▪ c\n– d]]', {}, (view) => {
     const article = apply(view, 'bullets', '- a\n- b\n- c\n- – d');
     assert.equal(article.querySelectorAll('ul').length, 1);
     assert.equal(article.querySelectorAll('li').length, 4);
   });
   useSpec('[[• a\n◦ b]]', {}, (view) => apply(view, 'numbered', '1. • a\n2. ◦ b'));
+});
+
+test('Checklist drops a pasted bullet symbol and keeps the words, spacing and one flat list', () => {
+  useSpec('• Apples|', {}, (view) => {
+    const article = apply(view, 'checklist', '- [ ] Apples');
+    assert.equal(view.state.selection.main.head, view.state.doc.length);
+    assert.equal(article.querySelector('li').textContent.trim(), 'Apples');
+    assert.equal(article.querySelectorAll('input[type="checkbox"]').length, 1);
+    assert.equal(undoDepth(view.state), 1);
+    undo(view);
+    assert.equal(view.state.sliceDoc(), '• Apples');
+  });
+  useSpec('[[• a\n  ◦ b\n ▪ c\n– d\n•e]]', {}, (view) => {
+    const article = apply(view, 'checklist', '- [ ] a\n- [ ]   b\n- [ ]  c\n- [ ] – d\n- [ ] •e');
+    assert.equal(article.querySelectorAll('ul').length, 1);
+    assert.equal(article.querySelectorAll('input[type="checkbox"]').length, 5);
+  });
+  useSpec('[[•\tApples\n◦\u00a0Pears\n▪\u202fPlums]]', {}, (view) => {
+    apply(view, 'checklist', '- [ ] Apples\n- [ ] Pears\n- [ ] Plums');
+  });
+  // What follows the symbol stays text: no heading, sub-list or ticked box appears.
+  for (const [source, expected, words] of [
+    ['[[• # title]]', '- [ ] # title', '# title'],
+    ['[[• - child]]', '- [ ] - child', '- child'],
+    ['[[• [x] done]]', '- [ ] [x] done', '[x] done'],
+  ]) useSpec(source, {}, (view) => {
+    const article = apply(view, 'checklist', expected);
+    assert.equal(article.querySelectorAll('li').length, 1);
+    assert.equal(article.querySelectorAll('h1, li ul, input[checked]').length, 0);
+    assert.equal(article.querySelector('li').textContent.trim(), words);
+  });
+  // Text that is already a list item is not ordinary pasted text; its words stay as written.
+  useSpec('- • a|', {}, (view) => apply(view, 'checklist', '- [ ] • a'));
+  useSpec('- [ ] • a|', {}, (view) => apply(view, 'checklist', '• a'));
+  useSpec('[[    • deep]]', {}, (view) => refuse(view, 'checklist', /Move out of code/));
 });
 
 test('new empty items retain the compatible list marker, delimiter and intentional numbering', () => {

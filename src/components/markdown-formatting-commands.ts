@@ -92,6 +92,7 @@ const protectionCache = new WeakMap<Text, { lineBreak: string; protection: Docum
 const readerCache = new WeakMap<Text, { lineBreak: string; reader: ReaderDocument }>();
 
 interface FormattingEdit {
+  userEvent?: string;
   status: EmphasisCommandStatus;
   changes: ChangeSet | null;
   selection: EditorSelection | null;
@@ -175,6 +176,12 @@ function planCaret(
   if (active) return toggleSpan(state, tree, active, pos, false, protection);
 
   const word = state.wordAt(pos);
+  // A closing underscore is also a word character. Prefer the whole span
+  // unless the cursor is at the start of a following word.
+  if (!word || word.to === pos) {
+    const closed = spanEndingAt(tree, pos, STYLE[command].node);
+    if (closed) return toggleSpan(state, tree, closed, pos, false, protection);
+  }
   if (!word || word.empty) return refused(STYLE[command].empty);
   return planSelection(state, tree, command, word.from, word.to, false, pos, protection);
 }
@@ -266,7 +273,7 @@ function wrapSpan(
   return {
     status: { available: true, active: false, reason: null },
     changes,
-    selection: resultingSelection(changes, target, caret, reversed),
+    selection: resultingSelection(changes, target, caret, reversed, true),
     coverage: [target],
   };
 }
@@ -399,17 +406,20 @@ function readerSemantics(node: Nodes, authorized: Nodes | null): ReaderSemantics
   return result;
 }
 
+/** A caret at the end of newly wrapped words goes after the closing marker
+ * (`wrapped`): what is typed next stays plain, and Enter cannot split the marker. */
 function resultingSelection(
   changes: ChangeSet,
   target: Range,
   caret: number | null,
   reversed: boolean,
+  wrapped = false,
 ): EditorSelection {
   if (caret != null) {
     const mapped = caret <= target.from
       ? changes.mapPos(target.from, 1)
       : caret >= target.to
-        ? changes.mapPos(target.to, -1)
+        ? changes.mapPos(target.to, wrapped ? 1 : -1)
         : changes.mapPos(caret, 1);
     return EditorSelection.create([EditorSelection.cursor(mapped)]);
   }
@@ -620,6 +630,14 @@ function innermost(tree: Tree, pos: number, name: string): SyntaxNode | null {
   return best;
 }
 
+/** The span of this kind whose closing marker ends exactly at the caret. */
+function spanEndingAt(tree: Tree, pos: number, name: string): SyntaxNode | null {
+  for (let node: SyntaxNode | null = tree.resolveInner(pos, -1); node; node = node.parent) {
+    if (node.name === name && node.to === pos) return node;
+  }
+  return null;
+}
+
 function isExactSpan(node: SyntaxNode, from: number, to: number): boolean {
   if (node.from === from && node.to === to) return true;
   const inner = innerContent(node);
@@ -768,9 +786,9 @@ export function applyListCommand(view: EditorView, command: ListCommand): ListCo
   return dispatchFormatting(view, planList(view.state, command, view.composing));
 }
 
-function formattingTransaction(state: EditorState, plan: FormattingEdit): Transaction {
+function formattingTransaction(state: EditorState, plan: FormattingEdit, userEvent = plan.userEvent ?? "input"): Transaction {
   return state.update({ changes: plan.changes!, selection: plan.selection!,
-    annotations: isolateHistory.of("full"), userEvent: "input" });
+    annotations: isolateHistory.of("full"), userEvent });
 }
 
 function dispatchFormatting(view: EditorView, plan: FormattingEdit, transaction?: Transaction): EmphasisCommandResult {
@@ -857,7 +875,8 @@ function planTaskCompletion(state: EditorState, composing: boolean, at?: number)
   if (!task) return refused(TASK_CURSOR_REASON);
   const checked = task.marker[1] !== " ";
   const changes = state.changes({ from: task.from + 1, to: task.to - 1, insert: checked ? " " : "x" });
-  return { changes, selection: state.selection.map(changes), status: { available: true, active: checked, reason: null } };
+  return { userEvent: "input.toggleTask", changes, selection: state.selection.map(changes),
+    status: { available: true, active: checked, reason: null } };
 }
 
 /** Continuation needs this line's own item, never an ancestor's marker. */
@@ -1016,7 +1035,9 @@ function planList(state: EditorState, command: ListCommand, composing: boolean):
       if (!line.text.trim() && fromLine !== toLine) continue;
       const leading = /^ */.exec(line.text)![0].length;
       if (leading > 3 || /^ *\t/.test(line.text)) return refused(LIST_STRUCTURE_REASON);
-      const glyph = command === "bullets" ? /^[•◦▪](?: +|$)/.exec(line.text.slice(leading))?.[0].length ?? 0 : 0;
+      // A pasted bullet symbol would repeat the new marker; numbering keeps it as text.
+      const glyph = command === "bullets" || command === "checklist"
+        ? /^[•◦▪](?:[ \t\u00a0\u202f]+|$)/.exec(line.text.slice(leading))?.[0].length ?? 0 : 0;
       const prefix = (ordered ? `${nextNumber++}${marker} ` : `${marker} `)
         + (command === "checklist" ? "[ ] " : "");
       edits.push({ from: line.from, to: line.from + leading + glyph,
@@ -1546,17 +1567,54 @@ export function linkCommandIsCurrent(view: EditorView, intent: LinkCommandIntent
 export function cancelLinkCommand(view: EditorView, intent: LinkCommandIntent, context: LinkCommandContext, restoreFocus = true): boolean {
   const current = linkCommandIsCurrent(view, intent, context);
   activeLinkIntents.delete(intent);
-  if (current && restoreFocus) view.focus();
+  if (current && restoreFocus) focusAtSelection(view);
   return current;
+}
+
+/** Focus the editor with its own selection showing. While a form field has
+ * focus WebKit takes the page's selection out of the text, then starts the
+ * caret at the top of the text on focus; CodeMirror still holds the earlier
+ * selection as current and leaves that alone. So when the page's selection has
+ * left the text, put it back first. */
+function focusAtSelection(view: EditorView): void {
+  const { anchor, head } = view.state.selection.main;
+  const selection = view.dom.ownerDocument.getSelection();
+  const inText = !!selection?.anchorNode && view.contentDOM.contains(selection.anchorNode);
+  // Text outside the drawn range has no place in the page; CodeMirror handles it.
+  const drawn = Math.min(anchor, head) >= view.viewport.from && Math.max(anchor, head) <= view.viewport.to;
+  if (selection && drawn && !inText) {
+    try {
+      const start = view.domAtPos(anchor), end = view.domAtPos(head);
+      selection.setBaseAndExtent(start.node, start.offset, end.node, end.offset);
+    } catch { /* focus() still applies CodeMirror's own placement */ }
+  }
+  view.focus();
 }
 
 export function applyLinkCommand(view: EditorView, intent: LinkCommandIntent, input: LinkCommandInput,
   context: LinkCommandContext): EmphasisCommandResult {
   if (!linkCommandIsCurrent(view, intent, context)) return refusalResult(LINK_STALE_REASON);
+  const result = insertLink(view, input, context.filePath);
+  if (result.applied) activeLinkIntents.delete(intent);
+  return result;
+}
+
+/** A web address pasted over selected plain words turns them into a link, as
+ * one Undo step. False leaves the paste to the editor: any other clipboard
+ * text, or a selection Link itself would refuse. */
+export function pasteLinkCommand(view: EditorView, pasted: string): boolean {
+  const range = view.state.selection.main;
+  const address = pasted.trim();
+  if (range.empty || !/^(?:https?:\/\/|www\.)\S+$/i.test(address)) return false;
+  return insertLink(view, { label: view.state.sliceDoc(range.from, range.to), destination: address }, null, "input.paste").applied;
+}
+
+/** Replace the selection with one literal, validated link. */
+function insertLink(view: EditorView, input: LinkCommandInput, filePath: string | null, userEvent = "input"): EmphasisCommandResult {
   const invalid = linkRefusal(view.state, view.composing);
   if (invalid) return refusalResult(invalid);
   if (!input.label.trim() || /[\u0000-\u001f\u007f]/.test(input.label)) return refusalResult("Enter the link text on one line.");
-  const destination = markdownLinkDestination(input.destination, context.filePath);
+  const destination = markdownLinkDestination(input.destination, filePath);
   if (!destination) return refusalResult("Start a web address with https://, or use one of the kinds listed above.");
   const label = input.label.replace(/[\\`*_[\]<>~&]/g, "\\$&");
   const escapedDestination = destination.replace(/[ <>\\]/g, (char) => encodeURIComponent(char)).replace(/&/g, "&amp;");
@@ -1567,7 +1625,7 @@ export function applyLinkCommand(view: EditorView, intent: LinkCommandIntent, in
   const plan = { changes, selection, status: { available: true, active: false, reason: null } };
   // Keep the validated reader tree on the exact document accepted by dispatch,
   // as emphasis does, so the next command can reuse this immutable baseline.
-  const transaction = formattingTransaction(view.state, plan);
+  const transaction = formattingTransaction(view.state, plan, userEvent);
   try {
     const reader = parseReader(transaction.newDoc, view.state.lineBreak);
     let valid = false;
@@ -1580,9 +1638,7 @@ export function applyLinkCommand(view: EditorView, intent: LinkCommandIntent, in
     });
     if (!valid) return refusalResult(CHANGED_SYNTAX_REASON);
   } catch (error) { return refusalResult(isDocumentComplexityError(error) ? COMPLEXITY_REASON : LOADING_REASON); }
-  const result = dispatchFormatting(view, plan, transaction);
-  if (result.applied) activeLinkIntents.delete(intent);
-  return result;
+  return dispatchFormatting(view, plan, transaction);
 }
 
 
@@ -1683,6 +1739,8 @@ export function formattingToolbarState(state: EditorState, composing = false): F
       if (intersects(node, range.from, range.to)) inspect(node.name);
     } });
   }
+  const previous = state.doc.sliceString(Math.max(0, range.from - 1), range.from);
+  const next = state.doc.sliceString(range.from, Math.min(state.doc.length, range.from + 1));
   for (const command of ["bold", "italic"] as const) {
     if (!commands[command].available) continue;
     const active = innermost(tree, range.head, STYLE[command].node);
@@ -1690,15 +1748,14 @@ export function formattingToolbarState(state: EditorState, composing = false): F
       commands[command].active = !!active;
       // wordAt can copy a very long source line. Restrict this optional empty
       // hint to nearby text; authoritative execution owns word selection.
-      if (!active && !/[\p{L}\p{N}_]/u.test(state.doc.sliceString(Math.max(0, range.head - 1), Math.min(state.doc.length, range.head + 1)))) {
-        disable([command], STYLE[command].empty);
+      if (!active && !/[\p{L}\p{N}_]/u.test(next)) {
+        if (spanEndingAt(tree, range.head, STYLE[command].node)) commands[command].active = true;
+        else if (!/[\p{L}\p{N}_]/u.test(previous)) disable([command], STYLE[command].empty);
       }
     } else if (active && isExactSpan(active, range.from, range.to)) commands[command].active = true;
     else if (complete && !emphasisNodes(tree, range.from, range.to).length) commands[command].active = false;
   }
   // A caret at a source line's end still belongs to that line's block.
-  const previous = state.doc.sliceString(Math.max(0, range.from - 1), range.from);
-  const next = state.doc.sliceString(range.from, Math.min(state.doc.length, range.from + 1));
   const blockEnd = range.empty && previous && previous !== "\n" && (!next || next === "\n") ? range.from - 1 : end;
   const firstBlock = topBlock(tree, range.empty ? blockEnd : range.from), lastBlock = topBlock(tree, blockEnd);
   if (range.empty && (!previous || previous === "\n") && (!next || next === "\n")) result.headingLevel = 0;

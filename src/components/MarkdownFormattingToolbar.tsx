@@ -68,7 +68,11 @@ export function MarkdownFormattingToolbar({ editorRef, toolbarRef, state, linkFo
   const styleLabel = heading == null ? "Text style" : heading === 0 ? "Paragraph" : heading <= 3 ? styles[heading][1] : `Heading ${heading}`;
   const styleName = heading == null ? "Text style" : `Text style: ${styleLabel}`;
   return (
-    <div className="markdown-formatting-bar print-hide" data-markdown-controls onKeyDown={event => {
+    <div className="markdown-formatting-bar print-hide" data-markdown-controls onMouseDown={event => {
+      // WebKit clears the editor selection on a press in the gaps between controls.
+      if (event.button === 0 && (event.target === event.currentTarget || event.target === toolbarRef.current)
+        && document.activeElement?.classList.contains("cm-content")) event.preventDefault();
+    }} onKeyDown={event => {
       if (event.defaultPrevented || isImeCompositionKey(event.nativeEvent) || !isPrimaryModifier(event.nativeEvent)
         || event.altKey || event.shiftKey) return;
       const target = event.target as HTMLElement;
@@ -189,8 +193,8 @@ function LinkForm({ form, editorRef }: { form: EditorLinkForm; editorRef: RefObj
     <label htmlFor={`${id}-label`}>Link text<input id={`${id}-label`} name="label" value={label} onChange={event => { setLabel(event.target.value); setError(null); }} required /></label>
     <label htmlFor={`${id}-destination`}>Link to<input id={`${id}-destination`} name="destination" value={destination} onChange={event => { setDestination(event.target.value); setError(null); }} required
       aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`} /></label>
-    <p id={`${id}-hint`}>A web address (https://…), an email (mailto:name@example.com), a heading in this document (#plan), or another document (notes.md).</p>
-    {error && <p role="alert" id={`${id}-error`} className="text-danger">{error}</p>}
+    <p id={`${id}-hint`}>A web address (example.com/page), an email (mailto:name@example.com), a heading in this document (#plan), or another document (notes.md).</p>
+    {error && <p role="alert" id={`${id}-error`}>{error}</p>}
     {/* macOS may focus the enclosing Document instead of a clicked button.
         Keep the field focused until the action runs, so outside-focus dismissal
         cannot retire the form between mousedown and click. Tab remains native. */}

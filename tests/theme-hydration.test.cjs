@@ -201,6 +201,7 @@ test("stored theme applies after startup when no user action occurs", async () =
       storedTheme.resolve("sepia");
     });
     await waitFor(() => assert.equal(rendered.latest().theme, "sepia"));
+    assert.equal(rendered.latest().themeChosen, false, "restoring preferences must not fade the icons");
     assert.equal(document.documentElement.getAttribute("data-theme"), "sepia");
     assert.equal(window.localStorage.getItem("bindars-theme"), "sepia");
     await waitFor(() => {
@@ -227,6 +228,7 @@ test("a user cycle before the stored load resolves keeps the user theme", async 
     assert.equal(rendered.latest().theme, "sepia");
     assert.equal(document.documentElement.getAttribute("data-theme"), "sepia");
     // The user choice persists immediately.
+    assert.equal(rendered.latest().themeChosen, true);
     await waitFor(() => {
       assert.deepEqual(themeStoreWrites(storeWrites), [{ key: "theme", value: "sepia" }]);
     });

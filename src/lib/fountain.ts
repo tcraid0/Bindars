@@ -40,6 +40,17 @@ export interface ParsedFountain {
   scenes: FountainScene[];
 }
 
+export interface FountainSourceMap {
+  titlePage: WeakMap<FountainTitlePageEntry, SourcePoint>;
+  tokens: Array<SourcePoint | null>;
+}
+
+const parsedFountainSources = new WeakMap<ParsedFountain, FountainSourceMap>();
+
+export function getFountainSourceMap(parsed: ParsedFountain): FountainSourceMap | null {
+  return parsedFountainSources.get(parsed) ?? null;
+}
+
 const WORDS_PER_SCREENPLAY_PAGE = 160;
 const SPOKEN_WORDS_PER_MINUTE = 150;
 const SCENE_HEADING_TEXT_RE = /^(?:INT\.?\/EXT\.?|INT\/EXT\.?|I\.?\/E\.?|INT\.?|EXT\.?|EST\.?)\s+\S/i;
@@ -82,12 +93,32 @@ export function parseFountain(
   const titlePage: FountainTitlePageEntry[] = [];
   const tokens: FountainToken[] = [];
   const scenes: FountainScene[] = [];
-  const sceneSourceCandidates = findFountainSceneSourceCandidates(text, parsedTokens);
+  const alignedSources = mapFountainTokenSources(text, titlePageTokens, scriptTokens);
+  const sceneSourceCandidates = alignedSources
+    ? null
+    : findFountainSceneSourceCandidates(text, parsedTokens);
   const slugCounts = new Map<string, number>();
+  const titlePageSourceMap = new WeakMap<FountainTitlePageEntry, SourcePoint>();
+  const tokenSources: Array<SourcePoint | null> = [];
 
   let sceneIndex = 0;
 
-  for (const token of parsedTokens) {
+  for (let i = 0; i < titlePageTokens.length; i += 1) {
+    const token = titlePageTokens[i];
+    if (token.is_title && token.text) {
+      const key = normalizeTitleKey(token.type);
+      const value = token.text.trim();
+      if (key && value) {
+        const entry: FountainTitlePageEntry = { key, value };
+        titlePage.push(entry);
+        const source = alignedSources?.titlePage[i] ?? null;
+        if (source) titlePageSourceMap.set(entry, source);
+      }
+    }
+  }
+
+  for (let i = 0; i < scriptTokens.length; i += 1) {
+    const token = scriptTokens[i];
     const ft: FountainToken = {
       type: token.type,
       text: token.text,
@@ -96,15 +127,7 @@ export function parseFountain(
       is_title: token.is_title,
       depth: token.depth,
     };
-
-    if (token.is_title && token.text) {
-      const key = normalizeTitleKey(token.type);
-      const value = token.text.trim();
-      if (key && value) {
-        titlePage.push({ key, value });
-      }
-      continue;
-    }
+    const tokenSource = alignedSources?.tokens[i] ?? null;
 
     if (token.type === "scene_heading" && token.text) {
       const baseSlug = slugify(token.text) || "scene";
@@ -112,15 +135,271 @@ export function parseFountain(
       slugCounts.set(baseSlug, count + 1);
       const id = count === 0 ? baseSlug : `${baseSlug}-${count}`;
 
-      const source = sceneSourceCandidates.get(sceneIndex) ?? null;
+      const source = tokenSource ?? sceneSourceCandidates?.get(sceneIndex) ?? null;
       scenes.push({ id, text: token.text, index: sceneIndex, source });
+      tokenSources.push(source);
       sceneIndex++;
+    } else {
+      tokenSources.push(tokenSource);
     }
 
     tokens.push(ft);
   }
 
-  return { titlePage, tokens, scenes };
+  const parsed: ParsedFountain = { titlePage, tokens, scenes };
+  parsedFountainSources.set(parsed, { titlePage: titlePageSourceMap, tokens: tokenSources });
+  return parsed;
+}
+
+interface StrippedSegment {
+  strippedStart: number;
+  originalStart: number;
+  length: number;
+}
+
+interface StrippedFountainSource {
+  stripped: string;
+  sourcePointAt: (strippedOffset: number) => SourcePoint;
+}
+
+const TITLE_PAGE_BLOCK_RE = /^\s*(?:[\w ]+(?<!\\)\:[^\S\n]*(?:(?:\n(?: {3}|\t))?[^\S\n]*\S[^\n]*)+(?:\n|$))+/;
+const TITLE_PAGE_PAIR_RE = /^(?:\s*\w[\w ]*|\s* )(?<!\\)\:[^\S\n]*(?:(?:\n(?![\w ]+\:)(?: {3}|\t))?[^\S\n]*\S[^\n]*)+(?:\n|$)/;
+
+function stripFountainBoneyardWithMap(text: string): StrippedFountainSource {
+  const normalized = text.replace(/\r\n|\r/g, "\n");
+  const lineStarts: number[] = [0];
+  for (let index = 0; index < normalized.length; index += 1) {
+    if (normalized[index] === "\n") lineStarts.push(index + 1);
+  }
+
+  const boneyardFlags = rules.boneyard.flags.includes("g")
+    ? rules.boneyard.flags
+    : `${rules.boneyard.flags}g`;
+  const boneyardRule = new RegExp(rules.boneyard.source, boneyardFlags);
+  const segments: StrippedSegment[] = [];
+  let stripped = "";
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = boneyardRule.exec(normalized)) !== null) {
+    if (match.index > cursor) {
+      const length = match.index - cursor;
+      segments.push({ strippedStart: stripped.length, originalStart: cursor, length });
+      stripped += normalized.slice(cursor, match.index);
+    }
+    const replacement = Lexer.boneyardStripper(match[0]);
+    if (replacement === match[0]) {
+      segments.push({ strippedStart: stripped.length, originalStart: match.index, length: match[0].length });
+    }
+    stripped += replacement;
+    cursor = match.index + match[0].length;
+    if (match[0].length === 0) break;
+  }
+
+  if (cursor < normalized.length) {
+    segments.push({
+      strippedStart: stripped.length,
+      originalStart: cursor,
+      length: normalized.length - cursor,
+    });
+    stripped += normalized.slice(cursor);
+  }
+
+  const originalOffsetAt = (strippedOffset: number): number => {
+    if (segments.length === 0) return 0;
+    let left = 0;
+    let right = segments.length - 1;
+    let candidate = segments.length;
+    while (left <= right) {
+      const middle = (left + right) >> 1;
+      const segment = segments[middle];
+      if (strippedOffset < segment.strippedStart) {
+        candidate = middle;
+        right = middle - 1;
+      } else if (strippedOffset >= segment.strippedStart + segment.length) {
+        left = middle + 1;
+      } else {
+        return segment.originalStart + (strippedOffset - segment.strippedStart);
+      }
+    }
+    return candidate < segments.length ? segments[candidate].originalStart : normalized.length;
+  };
+
+  const sourcePointAt = (strippedOffset: number): SourcePoint => {
+    const originalOffset = Math.max(0, Math.min(originalOffsetAt(strippedOffset), normalized.length));
+    let left = 0;
+    let right = lineStarts.length - 1;
+    let lineIndex = 0;
+    while (left <= right) {
+      const middle = (left + right) >> 1;
+      if (lineStarts[middle] <= originalOffset) {
+        lineIndex = middle;
+        left = middle + 1;
+      } else {
+        right = middle - 1;
+      }
+    }
+    return { line: lineIndex + 1, column: originalOffset - lineStarts[lineIndex] + 1 };
+  };
+
+  return { stripped, sourcePointAt };
+}
+
+function splitScriptBlocks(scriptSource: string, baseOffset: number): Array<{ text: string; strippedStart: number }> {
+  if (scriptSource.length === 0) return [];
+  const blankLineFlags = rules.blank_lines.flags.includes("g")
+    ? rules.blank_lines.flags
+    : `${rules.blank_lines.flags}g`;
+  const blankLinesRule = new RegExp(rules.blank_lines.source, blankLineFlags);
+  const blocks: Array<{ text: string; strippedStart: number }> = [];
+  let startOffset = 0;
+  let separator: RegExpExecArray | null;
+  while ((separator = blankLinesRule.exec(scriptSource)) !== null) {
+    if (separator.index > startOffset) {
+      blocks.push({
+        text: scriptSource.slice(startOffset, separator.index),
+        strippedStart: baseOffset + startOffset,
+      });
+    }
+    startOffset = separator.index + separator[0].length;
+    if (separator[0].length === 0) break;
+  }
+  if (startOffset < scriptSource.length) {
+    blocks.push({
+      text: scriptSource.slice(startOffset),
+      strippedStart: baseOffset + startOffset,
+    });
+  }
+  return blocks;
+}
+
+function mapDialogueBlockSources(
+  blockText: string,
+  strippedStart: number,
+  sourcePointAt: (strippedOffset: number) => SourcePoint,
+): { character: SourcePoint; body: Array<{ type: "parenthetical" | "lyrics" | "dialogue"; source: SourcePoint }> } {
+  const start = blockText.search(/\S/);
+  const cueOffset = start >= 0 ? start : 0;
+  const character = sourcePointAt(strippedStart + cueOffset);
+  const newline = blockText.indexOf("\n", cueOffset);
+  let bodyStart = -1;
+  if (newline >= 0) {
+    for (let index = newline; index < blockText.length && /\s/.test(blockText[index]); index += 1) {
+      if (blockText[index] === "\n" && index + 1 < blockText.length && blockText[index + 1] !== "\n") {
+        bodyStart = index + 1;
+      }
+    }
+  }
+
+  const body: Array<{ type: "parenthetical" | "lyrics" | "dialogue"; source: SourcePoint }> = [];
+  if (bodyStart < 0) return { character, body };
+
+  const parts = blockText.slice(bodyStart).split("\n");
+  let offset = bodyStart;
+  for (const part of parts) {
+    const partOffset = offset;
+    offset += part.length + 1;
+    if (!part.length) continue;
+
+    let text = part;
+    if (rules.line_break.test(text)) text = "";
+    text = text.trim();
+    const leading = part.search(/\S/);
+    const lineSource = sourcePointAt(strippedStart + partOffset + (leading >= 0 ? leading : 0));
+    const previous = body[body.length - 1];
+
+    if (rules.parenthetical.test(text)) {
+      body.push({ type: "parenthetical", source: lineSource });
+    } else if (rules.lyrics.test(text)) {
+      if (previous?.type !== "lyrics") body.push({ type: "lyrics", source: lineSource });
+    } else if (previous?.type !== "dialogue") {
+      body.push({ type: "dialogue", source: lineSource });
+    }
+  }
+
+  return { character, body };
+}
+
+function mapFountainTokenSources(
+  text: string,
+  titlePageTokens: Token[],
+  scriptTokens: Token[],
+): { titlePage: Array<SourcePoint | null>; tokens: Array<SourcePoint | null> } | null {
+  const { stripped, sourcePointAt } = stripFountainBoneyardWithMap(text);
+  const titlePageSources: Array<SourcePoint | null> = [];
+  let scriptStartOffset = 0;
+
+  if (titlePageTokens.length > 0 && rules.title_page.test(stripped)) {
+    const blockMatch = stripped.match(TITLE_PAGE_BLOCK_RE);
+    if (blockMatch) {
+      let remaining = blockMatch[0];
+      let scanPosition = 0;
+      const limit = remaining.length;
+      while (scanPosition < limit) {
+        const pair = remaining.match(TITLE_PAGE_PAIR_RE);
+        if (!pair) break;
+        const firstNonSpace = pair[0].search(/\S/);
+        titlePageSources.push(sourcePointAt(scanPosition + (firstNonSpace >= 0 ? firstNonSpace : 0)));
+        remaining = remaining.substring(pair[0].length);
+        scanPosition += pair[0].length;
+      }
+      scriptStartOffset = scanPosition;
+    }
+  }
+  if (titlePageSources.length !== titlePageTokens.length) return null;
+
+  const blocks = splitScriptBlocks(stripped.slice(scriptStartOffset), scriptStartOffset);
+  const sceneRule = new RegExp(rules.scene_heading.source, rules.scene_heading.flags);
+  const tokenSources: Array<SourcePoint | null> = new Array(scriptTokens.length).fill(null);
+  let tokenIndex = 0;
+
+  for (const block of blocks) {
+    if (tokenIndex >= scriptTokens.length) return null;
+    if (scriptTokens[tokenIndex].type === "dual_dialogue_begin") {
+      tokenIndex += 1;
+      if (tokenIndex >= scriptTokens.length) return null;
+    }
+
+    if (scriptTokens[tokenIndex].type === "dialogue_begin") {
+      tokenIndex += 1;
+      const mapped = mapDialogueBlockSources(block.text, block.strippedStart, sourcePointAt);
+      if (scriptTokens[tokenIndex]?.type !== "character") return null;
+      tokenSources[tokenIndex] = mapped.character;
+      tokenIndex += 1;
+
+      let bodyIndex = 0;
+      while (tokenIndex < scriptTokens.length && scriptTokens[tokenIndex].type !== "dialogue_end") {
+        const expected = mapped.body[bodyIndex];
+        if (!expected || expected.type !== scriptTokens[tokenIndex].type) return null;
+        tokenSources[tokenIndex] = expected.source;
+        tokenIndex += 1;
+        bodyIndex += 1;
+      }
+      if (bodyIndex !== mapped.body.length || scriptTokens[tokenIndex]?.type !== "dialogue_end") {
+        return null;
+      }
+      tokenIndex += 1;
+      if (scriptTokens[tokenIndex]?.type === "dual_dialogue_end") {
+        tokenIndex += 1;
+      }
+      continue;
+    }
+
+    const token = scriptTokens[tokenIndex];
+    if (token.type === "scene_heading") {
+      const match = sceneRule.exec(block.text);
+      const captured = match?.[1] || match?.[2];
+      const offset = captured ? Math.max(0, block.text.indexOf(captured)) : Math.max(0, block.text.search(/\S/));
+      tokenSources[tokenIndex] = sourcePointAt(block.strippedStart + offset);
+    } else if (token.type !== "spaces") {
+      const leading = block.text.search(/\S/);
+      tokenSources[tokenIndex] = sourcePointAt(block.strippedStart + (leading >= 0 ? leading : 0));
+    }
+    tokenIndex += 1;
+  }
+
+  if (tokenIndex !== scriptTokens.length) return null;
+  return { titlePage: titlePageSources, tokens: tokenSources };
 }
 
 interface FountainSourceBlock {

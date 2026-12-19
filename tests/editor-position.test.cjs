@@ -371,3 +371,112 @@ test("reader restoration prefers a same-line preceding node over a following nod
 
   assert.equal(findSourceElement(root, { line: 5, column: 6 }).id, "before");
 });
+
+test("Fountain reader anchors preserve repeated lines in a long scene and return accurately", async () => {
+  await installDom();
+  const React = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const { parseFountain } = require("../.tmp/workspace-tests/src/lib/fountain.js");
+  const { FountainRenderer } = require("../.tmp/workspace-tests/src/components/FountainRenderer.js");
+
+  const lines = [
+    "Author: Jane Doe",
+    "Title: Long Scene",
+    "",
+    "INT. CORRIDOR - NIGHT",
+    "",
+  ];
+  for (let i = 0; i < 30; i += 1) {
+    lines.push("ALICE", "(quietly)", "Wait.", "");
+  }
+  const source = lines.join("\n");
+  const html = renderToStaticMarkup(React.createElement(FountainRenderer, {
+    parsed: parseFountain(source),
+    settings: { fontSize: 18, contentWidth: 72, lineHeight: 1.6, fontFamily: "newsreader", paragraphSpacing: "comfortable" },
+    contentRef: React.createRef(),
+  }));
+
+  const scrollRoot = document.createElement("main");
+  scrollRoot.innerHTML = html;
+  const root = scrollRoot.querySelector("article.fountain-body");
+  document.body.appendChild(scrollRoot);
+  Object.defineProperties(scrollRoot, {
+    scrollTop: { value: 2400, writable: true },
+    clientHeight: { value: 400 },
+    scrollHeight: { value: 5000 },
+  });
+  setRect(scrollRoot, 50, 450);
+
+  // Lay out every rendered block vertically so the scene heading is far above the viewport
+  // and the 20th repeated "Wait." dialogue line sits at viewport offset 32 px.
+  const blocks = Array.from(root.querySelectorAll("h1, h3, p, hr"));
+  const dialogues = Array.from(root.querySelectorAll("p.fountain-dialogue"));
+  assert.equal(dialogues.length, 30);
+  const targetDialogue = dialogues[19];
+  const targetIndex = blocks.indexOf(targetDialogue);
+  blocks.forEach((block, index) => {
+    const top = 50 + 32 + (index - targetIndex) * 40;
+    setRect(block, top, top + 30);
+  });
+
+  const expectedLine = Number(targetDialogue.dataset.bindarsSourceLine);
+  assert.ok(expectedLine > 50, `expected deep line in long scene, got ${expectedLine}`);
+
+  const anchor = captureReaderAnchor(root, scrollRoot, "int-corridor-night", source);
+  assert.deepEqual(anchor, {
+    source: { line: expectedLine, column: 1 },
+    viewportOffsetPx: 32,
+  });
+
+  // Untouched return lands on the exact same repeated dialogue block and scrollTop.
+  assert.equal(restoreReaderAnchor(root, scrollRoot, anchor.source, anchor.viewportOffsetPx), true);
+  assert.equal(scrollRoot.scrollTop, 2400);
+
+  // Moved return on a block's starting line restores its screen height.
+  assert.equal(restoreReaderAnchor(root, scrollRoot, { line: expectedLine, column: 1 }, 0, 120), true);
+  assert.equal(scrollRoot.scrollTop, 2400 + 32 - 120);
+
+  // Title page entries keep their original source lines even when reordered in Read.
+  const titleEl = root.querySelector("h1.fountain-title");
+  const authorEl = root.querySelector("p.fountain-author");
+  assert.equal(titleEl.dataset.bindarsSourceLine, "2");
+  assert.equal(authorEl.dataset.bindarsSourceLine, "1");
+  assert.equal(findSourceElement(root, { line: 1, column: 1 }), authorEl);
+  assert.equal(findSourceElement(root, { line: 2, column: 1 }), titleEl);
+
+  blocks.forEach((block, index) => {
+    const top = 50 + 18 + index * 40;
+    setRect(block, top, top + 30);
+  });
+  scrollRoot.scrollTop = 0;
+  assert.deepEqual(captureReaderAnchor(root, scrollRoot, null, source), {
+    source: { line: 2, column: 1 },
+    viewportOffsetPx: 18,
+  });
+});
+
+test("Fountain reader anchor falls back to current scene heading when visible blocks are unstamped and unmatchable", async () => {
+  await installDom();
+  const scrollRoot = document.createElement("main");
+  const root = document.createElement("article");
+  root.className = "fountain-body";
+  root.innerHTML = [
+    '<h3 id="int-room" data-bindars-source-line="1" data-bindars-source-column="1">INT. ROOM - DAY</h3>',
+    "<p><span>He </span><em>waits</em></p>",
+  ].join("");
+  scrollRoot.appendChild(root);
+  document.body.appendChild(scrollRoot);
+  Object.defineProperties(scrollRoot, {
+    scrollTop: { value: 600, writable: true },
+    clientHeight: { value: 400 },
+    scrollHeight: { value: 1200 },
+  });
+  setRect(scrollRoot, 50, 450);
+  setRect(root.querySelector("h3"), -500, -470);
+  setRect(root.querySelector("p"), 120, 150);
+
+  assert.deepEqual(
+    captureReaderAnchor(root, scrollRoot, "int-room", "INT. ROOM - DAY\n\nHe *waits*"),
+    { source: { line: 1, column: 1 }, viewportOffsetPx: -550 },
+  );
+});

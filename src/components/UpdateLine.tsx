@@ -1,5 +1,6 @@
 import { Fragment, memo, useEffect, useId, useRef, type ReactNode } from "react";
 import type { UpdatePhase, UpdateReport } from "../hooks/useUpdates";
+import { DownloadProgress } from "./DownloadProgress";
 import { UPDATE_PRIVACY_NOTE } from "../lib/updates";
 
 export interface UpdateLineUpdates {
@@ -63,8 +64,15 @@ function lineText(updates: UpdateLineUpdates, version: string): ReactNode {
         </>
       );
     case "downloading":
-      return `Bindars ${phase.current} · Downloading ${phase.version}…`
-        + (phase.percent === null ? "" : ` ${phase.percent}%`);
+      return (
+        <>
+          {`Bindars ${phase.current} · `}
+          <span className="relative inline-block">
+            {`Downloading ${phase.version}…`}{phase.percent === null ? "" : ` ${phase.percent}%`}
+            <DownloadProgress percent={phase.percent} />
+          </span>
+        </>
+      );
     case "ready":
       return `Bindars ${phase.version} is ready`;
     case "available":

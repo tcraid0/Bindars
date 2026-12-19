@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CapturedEditorBuffer } from "./useEditor";
 import { AUTOSAVE_OUTSIDE_CHANGE_WARNING } from "../lib/editor-save";
-import type { EditorSaveResult } from "../lib/editor-save";
+import type { EditorSaveResult, SaveErrorRecovery } from "../lib/editor-save";
 
 export const AUTOSAVE_IDLE_MS = 2_500;
 export const AUTOSAVE_MAX_INTERVAL_MS = 10_000;
@@ -9,6 +9,12 @@ export const AUTOSAVE_MAX_INTERVAL_MS = 10_000;
 export interface AutosaveIssue {
   kind: "conflict" | "error";
   message: string;
+  requiresSaveAs?: boolean;
+}
+
+export interface RecordSaveResultOptions {
+  manual?: boolean;
+  requiresSaveAs?: boolean;
 }
 
 interface PersistenceCoordinatorOptions {
@@ -19,6 +25,7 @@ interface PersistenceCoordinatorOptions {
   captureBuffer: () => CapturedEditorBuffer | null;
   bufferVersion?: string | null;
   onAutosave?: () => Promise<EditorSaveResult>;
+  getSaveErrorRecovery?: () => SaveErrorRecovery;
 }
 
 interface PersistenceCoordinator {
@@ -26,7 +33,7 @@ interface PersistenceCoordinator {
   flushAutosave: () => Promise<EditorSaveResult | null>;
   cancelAutosaveAndWait: () => Promise<AutosaveIssue | null>;
   clearAutosaveIssue: () => void;
-  recordSaveResult: (result: EditorSaveResult) => void;
+  recordSaveResult: (result: EditorSaveResult, options?: RecordSaveResultOptions) => void;
   rearmAutosave: () => void;
 }
 
@@ -38,6 +45,7 @@ export function usePersistenceCoordinator({
   captureBuffer,
   bufferVersion = null,
   onAutosave,
+  getSaveErrorRecovery,
 }: PersistenceCoordinatorOptions): PersistenceCoordinator {
   const autosaveAvailable = documentIdentity !== null && Boolean(onAutosave);
   const [autosaveIssue, setAutosaveIssue] = useState<AutosaveIssue | null>(null);
@@ -47,6 +55,7 @@ export function usePersistenceCoordinator({
   const documentIdentityRef = useRef(documentIdentity);
   const captureBufferRef = useRef(captureBuffer);
   const onAutosaveRef = useRef(onAutosave);
+  const getSaveErrorRecoveryRef = useRef(getSaveErrorRecovery);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autosaveDirtySinceRef = useRef<number | null>(null);
   const autosaveInFlightRef = useRef<Promise<EditorSaveResult | null> | null>(null);
@@ -58,6 +67,7 @@ export function usePersistenceCoordinator({
   documentIdentityRef.current = documentIdentity;
   captureBufferRef.current = captureBuffer;
   onAutosaveRef.current = onAutosave;
+  getSaveErrorRecoveryRef.current = getSaveErrorRecovery;
 
   useEffect(() => {
     autosaveDirtySinceRef.current = null;
@@ -80,15 +90,22 @@ export function usePersistenceCoordinator({
     setAutosaveIssue(null);
   }, []);
 
-  const recordSaveResult = useCallback((result: EditorSaveResult) => {
+  const recordSaveResult = useCallback((result: EditorSaveResult, options?: RecordSaveResultOptions) => {
     if (result === "conflict" || result === "error" || result === "saved-with-recovery") {
+      const requiresSaveAs = result === "error"
+        && (options?.requiresSaveAs ?? getSaveErrorRecoveryRef.current?.() === "save-as");
       const issue: AutosaveIssue = {
         kind: result === "conflict" ? "conflict" : "error",
         message: result === "conflict"
           ? AUTOSAVE_OUTSIDE_CHANGE_WARNING
           : result === "saved-with-recovery"
             ? "Autosave is paused. Another version was kept beside the document."
-            : "Autosave is paused. Save manually to continue.",
+            : requiresSaveAs
+              ? "Autosave is paused. Use Save As… to save."
+              : options?.manual
+                ? "Autosave is paused. Couldn't save."
+                : "Autosave is paused. Save manually to continue.",
+        ...(requiresSaveAs ? { requiresSaveAs: true } : {}),
       };
       autosaveIssueRef.current = issue;
       setAutosaveIssue(issue);

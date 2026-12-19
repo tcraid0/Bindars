@@ -200,7 +200,29 @@ export function markdownLinkDestination(input: string, currentFilePath: string |
   // Validate decoded absolute paths as well as the literal form. The existing
   // resolver remains responsible for extensions, relative paths and fragments.
   if (/^[\\/]|^[a-z][a-z\d+.-]*:/i.test(decoded)) return null;
-  return currentFilePath && resolveMarkdownLink(href, currentFilePath) ? href : null;
+  if (currentFilePath && resolveMarkdownLink(href, currentFilePath)) return href;
+  // A document's name always means a document, also where it cannot be resolved.
+  if (isOpenableDocumentPath(decodeUriComponentSafe(href.split(/[?#]/, 1)[0]))) return null;
+  const web = bareWebAddress(href);
+  return web && markdownLinkDestination(web, currentFilePath);
+}
+
+const BARE_WEB_HOST = /^(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,24}$/i;
+const WEB_ONLY_ENDINGS = new Set(["com", "org", "net", "edu", "gov", "io", "co", "dev"]);
+
+/**
+ * `example.com/page` typed without a scheme, as an https address. A dotted name
+ * can be a file (`notes.pdf`, `main.rs`) as easily as a site, so only shapes a
+ * file name does not take count: a leading `www.`, a path after the host, or
+ * one of a few endings used for sites and not for files. Ports, user names
+ * and numeric hosts stay with the explicit `https://` form.
+ */
+function bareWebAddress(href: string): string | null {
+  const host = /^[^/?#]*/.exec(href)![0];
+  if (!BARE_WEB_HOST.test(host)) return null;
+  const ending = host.slice(host.lastIndexOf(".") + 1).toLowerCase();
+  const web = /^www\.[^.]+\./i.test(host) || href.charAt(host.length) === "/" || WEB_ONLY_ENDINGS.has(ending);
+  return web ? `https://${href}` : null;
 }
 
 export function decodeUriComponentSafe(value: string): string {

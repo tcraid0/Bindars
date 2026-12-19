@@ -121,7 +121,7 @@ test("bold and italic wrap a phrase, a word at the caret, and punctuation that p
     expectFormat(view, "italic", "*|alpha*");
   });
   useSpec("alpha| beta", {}, (view) => {
-    expectFormat(view, "bold", "**alpha|** beta");
+    expectFormat(view, "bold", "**alpha**| beta");
   });
   useSpec("[[  alpha  ]]", {}, (view) => {
     expectFormat(view, "bold", "  **[[alpha]]**  ");
@@ -144,6 +144,60 @@ test("bold and italic wrap a phrase, a word at the caret, and punctuation that p
   useSpec("Ti|tle\n=====", {}, (view) => {
     expectFormat(view, "bold", "**Ti|tle**\n=====");
   });
+});
+
+test("formatting a word from its end leaves the caret after the closing marker", () => {
+  const { continueMarkdownList } = require("../.tmp/workspace-tests/src/components/markdown-decorations.js");
+  const { formattingToolbarState } = require("../.tmp/workspace-tests/src/components/markdown-formatting-commands.js");
+  for (const [command, marker] of [["bold", "**"], ["italic", "*"]]) {
+    useSpec("alpha| beta", {}, (view) => {
+      expectFormat(view, command, `${marker}alpha${marker}| beta`);
+      // What is typed next is plain.
+      view.dispatch(view.state.replaceSelection("!"));
+      assert.equal(view.state.sliceDoc(), `${marker}alpha${marker}! beta`);
+    });
+    // The same action at that caret takes the formatting off, and the bar says so.
+    useSpec(`${marker}alpha${marker}| beta`, {}, (view) => {
+      assert.equal(formattingToolbarState(view.state).commands[command].active, true);
+      expectFormat(view, command, "alpha| beta", { active: true });
+      assert.equal(undo(view), true);
+      assert.equal(view.state.sliceDoc(), `${marker}alpha${marker} beta`);
+    });
+    useSpec("alpha|", {}, (view) => {
+      expectFormat(view, command, `${marker}alpha${marker}|`);
+      expectFormat(view, command, "alpha|", { active: true });
+      assert.equal(undo(view), true);
+      assert.equal(undo(view), true);
+      assert.equal(view.state.sliceDoc(), "alpha");
+      assert.equal(view.state.selection.main.head, 5);
+    });
+  }
+  // Enter in a checklist starts the next task without splitting the marker.
+  useSpec("- [ ] Buy milk|", {}, (view) => {
+    expectFormat(view, "bold", "- [ ] Buy **milk**|");
+    assert.equal(continueMarkdownList(view), true);
+    assert.equal(view.state.sliceDoc(), "- [ ] Buy **milk**\n- [ ] ");
+  });
+  // A caret elsewhere in the word stays where it was, inside the new markers.
+  useSpec("|alpha", {}, (view) => expectFormat(view, "bold", "**|alpha**"));
+  useSpec("al|pha", {}, (view) => expectFormat(view, "bold", "**al|pha**"));
+  useSpec("*alpha|*", {}, (view) => {
+    expectFormat(view, "bold", "***alpha**|*");
+    expectFormat(view, "bold", "*alpha|*", { active: true });
+  });
+  for (const [command, marker] of [["bold", "__"], ["italic", "_"]]) {
+    for (const phrase of ["alpha", "two words"]) {
+      useSpec(`${marker}${phrase}${marker}|.`, {}, (view) => {
+        assert.equal(formattingToolbarState(view.state).commands[command].active, true);
+        expectFormat(view, command, `${phrase}|.`, { active: true });
+      });
+    }
+  }
+  // Only this kind's own closing marker counts, and a word at the caret still comes first.
+  useSpec("**alpha**|", {}, (view) => expectRefusal(view, "italic", emptyReason("italic")));
+  useSpec("**alpha** |", {}, (view) => expectRefusal(view, "bold", emptyReason("bold")));
+  useSpec("**alpha**|beta", {}, (view) => expectRefusal(view, "bold", literalReason("bold")));
+  useSpec("`code`|", {}, (view) => expectRefusal(view, "bold", emptyReason("bold")));
 });
 
 test("a reversed selection stays reversed around the formatted words", () => {

@@ -116,6 +116,158 @@ test("CodeMirrorEditor mounts exact empty and non-empty documents and focuses it
   }
 });
 
+test("a press outside the editor that leaves focus on the page hands it back to the text", async () => {
+  const { EditorSelection } = require("@codemirror/state");
+  const { dispatchPointer } = require("./_helpers/pointer.cjs");
+  const rendered = await renderEditor({
+    initialDocument: "- [ ] Milk and tea",
+    onBufferChange() { return true; },
+  });
+  const button = document.createElement("button");
+  const field = document.createElement("input");
+  const words = document.createElement("p");
+  words.textContent = "Saved in Documents";
+  document.body.append(button, field, words);
+  const view = findEditorView(rendered.host);
+  // WebKit on macOS: the press takes focus from the text, focuses nothing
+  // (or `then` says what), and leaves the page's selection in the text.
+  const press = (target, { then, down = {} } = {}) => {
+    dispatchPointer(target, "pointerdown", down);
+    view.contentDOM.blur();
+    then?.();
+    dispatchPointer(target, "pointerup", down);
+    target.click();
+  };
+  const selection = () => [view.state.selection.main.anchor, view.state.selection.main.head];
+  try {
+    view.dispatch({ selection: EditorSelection.single(6, 10) });
+    assert.ok(view.hasFocus);
+    press(button);
+    assert.ok(document.activeElement === view.contentDOM, "a plain press returns focus");
+    assert.deepEqual(selection(), [6, 10]);
+    assert.equal(view.state.doc.toString(), "- [ ] Milk and tea");
+
+    // The page container taking focus is not a choice either.
+    rendered.host.tabIndex = -1;
+    press(button, { then: () => rendered.host.focus() });
+    assert.ok(document.activeElement === view.contentDOM, "focus on the editor's own container returns");
+
+    // Focus that went somewhere on purpose stays there.
+    press(field, { then: () => field.focus() });
+    assert.ok(document.activeElement === field, "a field keeps focus");
+    view.focus();
+    press(button, { then: () => button.focus() });
+    assert.ok(document.activeElement === button, "a focused control keeps focus");
+    view.focus();
+    const dialog = document.createElement("div");
+    dialog.setAttribute("aria-modal", "true");
+    document.body.append(dialog);
+    press(button);
+    assert.ok(document.activeElement === document.body, "nothing moves under a dialog");
+    dialog.remove();
+
+    // A selection made elsewhere is the user's.
+    view.focus();
+    press(words, { then: () => document.getSelection().collapse(words.firstChild, 3) });
+    assert.ok(document.activeElement === document.body, "a selection outside the text is kept");
+    assert.ok(document.getSelection().anchorNode === words.firstChild);
+
+    // A selection can start in the editor and extend outside it.
+    view.focus();
+    const start = view.domAtPos(6);
+    press(words, { then: () => document.getSelection().setBaseAndExtent(start.node, start.offset, words.firstChild, 3) });
+    assert.ok(document.activeElement === document.body);
+    assert.ok(document.getSelection().focusNode === words.firstChild);
+
+    // An interrupted press must not carry over to a later keyboard click.
+    for (const interrupt of [() => dispatchPointer(button, "pointercancel"), () => window.dispatchEvent(new window.Event("blur"))]) {
+      view.focus();
+      dispatchPointer(button, "pointerdown");
+      view.contentDOM.blur();
+      interrupt();
+      dispatchPointer(button, "pointerup");
+      button.click();
+      assert.ok(document.activeElement === document.body);
+    }
+
+    // Only a primary press that itself took focus from the text counts.
+    view.focus();
+    view.dispatch({ selection: EditorSelection.single(6, 10) });
+    press(button, { down: { button: 2 } });
+    assert.ok(document.activeElement === document.body, "a secondary press is left alone");
+    press(button);
+    assert.ok(document.activeElement === document.body, "the text did not have focus when this press began");
+    view.focus();
+    press(view.contentDOM);
+    assert.ok(document.activeElement === document.body, "a press that began in the text is the editor's own");
+    assert.deepEqual(selection(), [6, 10]);
+  } finally {
+    rendered.cleanup();
+    // The unmounted editor no longer listens.
+    dispatchPointer(button, "pointerdown");
+    dispatchPointer(button, "pointerup");
+    button.remove();
+    field.remove();
+    words.remove();
+  }
+});
+
+test("a web address pasted over selected words links them, and other pastes stay ordinary", async () => {
+  const { EditorSelection } = require("@codemirror/state");
+  const { undoDepth } = require("@codemirror/commands");
+  const paste = (view, text) => {
+    const event = new window.Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: { getData: (type) => (type === "text/plain" ? text : "") },
+    });
+    view.contentDOM.dispatchEvent(event);
+    return event;
+  };
+  const rendered = await renderEditor({
+    initialDocument: "alpha beta",
+    onBufferChange() { return true; },
+  });
+  try {
+    const view = findEditorView(rendered.host);
+    view.dispatch({ selection: EditorSelection.single(6, 10) });
+    assert.equal(paste(view, "https://example.com/page").defaultPrevented, true);
+    assert.equal(view.state.doc.toString(), "alpha [beta](<https://example.com/page>)");
+    assert.equal(undoDepth(view.state), 1);
+    assert.equal(undo(view), true);
+    assert.equal(view.state.doc.toString(), "alpha beta");
+    assert.deepEqual([view.state.selection.main.anchor, view.state.selection.main.head], [6, 10]);
+
+    // Plain words replace the selection, as any paste does.
+    paste(view, "gamma");
+    assert.equal(view.state.doc.toString(), "alpha gamma");
+    // With nothing selected the address is inserted as text.
+    paste(view, " https://example.com");
+    assert.equal(view.state.doc.toString(), "alpha gamma https://example.com");
+    // While composing, the paste is left alone.
+    view.dispatch({ selection: EditorSelection.single(0, 5) });
+    view.contentDOM.dispatchEvent(new window.CompositionEvent("compositionstart", { bubbles: true }));
+    paste(view, "https://example.org");
+    assert.doesNotMatch(view.state.doc.toString(), /\]\(/);
+  } finally {
+    rendered.cleanup();
+  }
+
+  // A screenplay has no Markdown links.
+  const fountain = await renderEditor({
+    fileType: "fountain",
+    initialDocument: "alpha beta",
+    onBufferChange() { return true; },
+  });
+  try {
+    const view = findEditorView(fountain.host);
+    view.dispatch({ selection: EditorSelection.single(6, 10) });
+    paste(view, "https://example.com/page");
+    assert.equal(view.state.doc.toString(), "alpha https://example.com/page");
+  } finally {
+    fountain.cleanup();
+  }
+});
+
 test("CodeMirrorEditor scopes Mac spelling to the document across search panel reopenings", async () => {
   const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   try {
@@ -952,7 +1104,7 @@ test("the view counts as moved only after the user scrolls it", async () => {
   }
 });
 
-test("the editor opens on Read's screen height below the bar, and centres without one", async () => {
+test("the editor opens on Read's screen height with or without a formatting bar, and centres without a Read height", async () => {
   const original = EditorView.scrollIntoView;
   const scrolls = [];
   EditorView.scrollIntoView = (position, options) => {
@@ -966,7 +1118,8 @@ test("the editor opens on Read's screen height below the bar, and centres withou
       ["Read's height", 250, true, { y: "start", yMargin: 250 - 50 - 58 }, 300 - 250],
       ["floored at the stuck bar", 80, true, { y: "start", yMargin: 0 }, 300 - (50 + 58)],
       ["no Read height", null, true, { y: "center" }, 0],
-      ["no formatting bar", 250, false, { y: "center" }, 0],
+      ["no formatting bar keeps Read's height", 250, false, { y: "start", yMargin: 250 - 50 }, 300 - 250],
+      ["no formatting bar without Read height centres", null, false, { y: "center" }, 0],
     ]) {
       await installDom();
       scrolls.length = 0;
@@ -1061,6 +1214,50 @@ for (const [label, initialDocument, line] of [
   } finally {
     rendered.cleanup();
     bar.remove();
+  }
+});
+
+test("sticky save notices without a formatting bar inset visible line capture", async () => {
+  await installDom();
+  const scrollRootRef = setScrollRoot({ top: 0, bottom: 400 });
+  const notices = document.createElement("div");
+  document.body.appendChild(notices);
+  notices.getBoundingClientRect = () => ({
+    x: 0, y: 0, top: 0, bottom: 90, left: 0, right: 800, width: 800, height: 90, toJSON() {},
+  });
+  const rendered = await renderEditor({
+    fileType: "fountain",
+    initialDocument: "Covered\nVisible\nBelow",
+    initialPosition: { line: 1, column: 1 },
+    scrollRootRef,
+    stickyNoticesRef: { current: notices },
+    onBufferChange() { return false; },
+  });
+
+  try {
+    const view = findEditorView(rendered.host);
+    await settleFrames();
+    const tops = [30, 100, 130];
+    view.contentDOM.querySelectorAll(".cm-line").forEach((line, index) => {
+      const top = tops[index];
+      line.getBoundingClientRect = () => ({
+        x: 0, y: top, top, bottom: top + 30, left: 0, right: 300, width: 300, height: 30, toJSON() {},
+      });
+    });
+    view.posAtCoords = () => null;
+    document.body.scrollTop = 500;
+    document.body.dispatchEvent(new window.Event("scroll"));
+
+    assert.deepEqual(rendered.ref.current.capturePosition(), {
+      cursor: { line: 1, column: 1 },
+      viewport: { line: 2, column: 1 },
+      viewportMoved: true,
+      cursorTopPx: 30,
+      viewportTopPx: 100,
+    });
+  } finally {
+    rendered.cleanup();
+    notices.remove();
   }
 });
 

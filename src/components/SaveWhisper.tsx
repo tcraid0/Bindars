@@ -49,7 +49,7 @@ export function SaveWhisper({ isDraft = false, dirty, saved, warning, saving = f
 
   if (dirty) {
     return (
-      <span className="text-accent-text text-xs whitespace-nowrap shrink-0" aria-label="Unsaved changes">
+      <span className="text-text-muted text-xs whitespace-nowrap shrink-0" aria-label="Unsaved changes">
         Unsaved changes
       </span>
     );

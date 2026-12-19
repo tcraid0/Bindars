@@ -91,7 +91,10 @@ test("TOC bookmark remains visible after removal, and unavailable/empty states h
     assertFocusReveal(bookmark);
     click(bookmark);
     assert.equal(bookmark.getAttribute("aria-label"), "Remove bookmark");
+    const icon = bookmark.querySelector(".bookmark-icon");
+    assert.equal(icon.getAttribute("fill-opacity"), "1");
     click(bookmark);
+    assert.equal(icon.getAttribute("fill-opacity"), "0");
     assertFocusReveal(bookmark);
     view.render({ onToggleBookmark: undefined });
     assert.ok(view.host.querySelector('[aria-label="Add bookmark"]') === null);

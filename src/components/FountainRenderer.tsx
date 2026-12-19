@@ -1,7 +1,8 @@
 import { Fragment, memo, useEffect, useMemo } from "react";
 import type { ReactNode } from "react";
-import { normalizeCharacterName, orderedFountainTitlePage, splitFountainInline } from "../lib/fountain";
+import { getFountainSourceMap, normalizeCharacterName, orderedFountainTitlePage, splitFountainInline } from "../lib/fountain";
 import type { FountainToken, FountainTitlePageEntry, ParsedFountain } from "../lib/fountain";
+import type { SourcePoint } from "../lib/source-lines";
 import { resolveParagraphSpacingCss, resolveReaderSurfaceStyle } from "../lib/reader-settings";
 import type { ReaderSettings } from "../types";
 
@@ -51,6 +52,8 @@ const FountainContent = memo(function FountainContent({
     | ({ kind: "single" } & Element)
     | { kind: "dual"; left: Element[]; right: Element[]; index: number };
 
+  const sourceMap = getFountainSourceMap(parsed);
+
   const groups = useMemo(() => {
     const result: Group[] = [];
     let sceneIdx = 0;
@@ -72,13 +75,19 @@ const FountainContent = memo(function FountainContent({
       if (token.type === "dialogue_begin" && token.dual === "right") dualSide = "right";
       if (token.type === "character" && token.text) currentCharacter = normalizeCharacterName(token.text);
 
-      const element: Element = { token, index };
+      const tokenSource = sourceMap?.tokens[index] ?? null;
+      const element: Element = {
+        token,
+        index,
+        sourceLine: tokenSource?.line,
+        sourceColumn: tokenSource?.column,
+      };
       if (token.type === "scene_heading") {
         const scene = parsed.scenes[sceneIdx];
         sceneIdx += 1;
         element.sceneId = scene?.id;
-        element.sourceLine = scene?.source?.line;
-        element.sourceColumn = scene?.source?.column;
+        element.sourceLine = scene?.source?.line ?? tokenSource?.line;
+        element.sourceColumn = scene?.source?.column ?? tokenSource?.column;
       } else if (SPEECH_TOKEN_TYPES.has(token.type) && currentCharacter) {
         element.characterName = currentCharacter;
       }
@@ -90,12 +99,12 @@ const FountainContent = memo(function FountainContent({
     if (dual) result.push(dual);
 
     return result;
-  }, [parsed]);
+  }, [parsed, sourceMap]);
 
   return (
     <>
       {parsed.titlePage.length > 0 && (
-        <FountainTitlePage entries={parsed.titlePage} />
+        <FountainTitlePage entries={parsed.titlePage} sources={sourceMap?.titlePage ?? null} />
       )}
       {groups.map((group) => {
         if (group.kind === "dual") {
@@ -176,14 +185,26 @@ const TITLE_PAGE_CLASSES = new Map([
   ["draft date", "fountain-draft-date"],
 ]);
 
-function FountainTitlePage({ entries }: { entries: FountainTitlePageEntry[] }) {
+function FountainTitlePage({
+  entries,
+  sources,
+}: {
+  entries: FountainTitlePageEntry[];
+  sources: WeakMap<FountainTitlePageEntry, SourcePoint> | null;
+}) {
   return (
     <header className="fountain-title-page">
       {orderedFountainTitlePage(entries).map((entry, index) => {
         const key = entry.key.toLowerCase();
         const Tag = key === "title" ? "h1" : "p";
+        const source = sources?.get(entry);
         return entry.value ? (
-          <Tag key={index} className={TITLE_PAGE_CLASSES.get(key) ?? "fountain-title-entry"}>
+          <Tag
+            key={index}
+            className={TITLE_PAGE_CLASSES.get(key) ?? "fountain-title-entry"}
+            data-bindars-source-line={source?.line}
+            data-bindars-source-column={source?.column}
+          >
             {renderFountainText(entry.value)}
           </Tag>
         ) : null;
@@ -206,14 +227,17 @@ function FountainElement({
   characterName?: string;
 }) {
   const text = token.text ? renderFountainText(token.text) : null;
+  const sourceAttrs = {
+    "data-bindars-source-line": sourceLine,
+    "data-bindars-source-column": sourceColumn,
+  };
   switch (token.type) {
     case "scene_heading":
       return (
         <h3
           id={sceneId}
           className="fountain-scene-heading"
-          data-bindars-source-line={sourceLine}
-          data-bindars-source-column={sourceColumn}
+          {...sourceAttrs}
         >
           {text}
           {token.scene_number && " "}
@@ -226,37 +250,37 @@ function FountainElement({
       );
 
     case "action":
-      return <p className="fountain-action">{text}</p>;
+      return <p className="fountain-action" {...sourceAttrs}>{text}</p>;
 
     case "character":
-      return <p className="fountain-character" data-character={characterName}>{text}</p>;
+      return <p className="fountain-character" data-character={characterName} {...sourceAttrs}>{text}</p>;
 
     case "dialogue":
-      return <p className="fountain-dialogue" data-character={characterName}>{text}</p>;
+      return <p className="fountain-dialogue" data-character={characterName} {...sourceAttrs}>{text}</p>;
 
     case "parenthetical":
-      return <p className="fountain-parenthetical" data-character={characterName}>{text}</p>;
+      return <p className="fountain-parenthetical" data-character={characterName} {...sourceAttrs}>{text}</p>;
 
     case "transition":
-      return <p className="fountain-transition">{text}</p>;
+      return <p className="fountain-transition" {...sourceAttrs}>{text}</p>;
 
     case "centered":
-      return <p className="fountain-centered">{text}</p>;
+      return <p className="fountain-centered" {...sourceAttrs}>{text}</p>;
 
     case "section":
-      return <p className="fountain-section">{text}</p>;
+      return <p className="fountain-section" {...sourceAttrs}>{text}</p>;
 
     case "synopsis":
-      return <p className="fountain-synopsis">{text}</p>;
+      return <p className="fountain-synopsis" {...sourceAttrs}>{text}</p>;
 
     case "note":
-      return <p className="fountain-note">{text}</p>;
+      return <p className="fountain-note" {...sourceAttrs}>{text}</p>;
 
     case "lyrics":
-      return <p className="fountain-lyrics">{text}</p>;
+      return <p className="fountain-lyrics" {...sourceAttrs}>{text}</p>;
 
     case "page_break":
-      return <hr className="fountain-page-break" />;
+      return <hr className="fountain-page-break" {...sourceAttrs} />;
 
     default:
       // dialogue_begin, dialogue_end, dual_dialogue_*, spaces

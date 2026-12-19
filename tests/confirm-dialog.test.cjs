@@ -158,6 +158,57 @@ test("ConfirmDialog wraps Shift+Tab from first focusable control to last", async
   }
 });
 
+test("ConfirmDialog keeps the secondary action last by default", async () => {
+  await installDom();
+  const rendered = renderDialog({ secondaryLabel: "Overwrite", onSecondary: noop });
+
+  try {
+    const buttons = Array.from(rendered.host.querySelectorAll("button"));
+    assert.deepEqual(buttons.map((button) => button.textContent), ["Cancel", "Save", "Overwrite"]);
+    assert.equal(buttons[2].classList.contains("mr-auto"), false);
+  } finally {
+    rendered.cleanup();
+  }
+});
+
+test("ConfirmDialog can set a destructive secondary action apart at the start", async () => {
+  await installDom();
+  const calls = [];
+  const rendered = renderDialog({
+    confirmLabel: "Save",
+    cancelLabel: "Keep editing",
+    secondaryLabel: "Don't save",
+    secondaryTone: "danger",
+    secondaryPlacement: "start",
+    onConfirm: () => calls.push("save"),
+    onCancel: () => calls.push("keep"),
+    onSecondary: () => calls.push("discard"),
+    onDismiss: () => calls.push("dismiss"),
+  });
+
+  try {
+    const buttons = Array.from(rendered.host.querySelectorAll("button"));
+    const [discard, keep, save] = buttons;
+    // DOM order is visual and tab order: Don't save, then Keep editing, then Save at the far right.
+    assert.deepEqual(buttons.map((button) => button.textContent), ["Don't save", "Keep editing", "Save"]);
+    assert.equal(discard.classList.contains("mr-auto"), true);
+    assert.equal(discard.classList.contains("text-danger"), true);
+    assert.equal(save.classList.contains("text-danger"), false);
+    assert.ok(document.activeElement === save, "the primary keeps initial focus");
+
+    assert.equal(dispatchKey("Tab").defaultPrevented, true);
+    assert.ok(document.activeElement === discard);
+    assert.equal(dispatchKey("Tab", { shiftKey: true }).defaultPrevented, true);
+    assert.ok(document.activeElement === save);
+
+    dispatchKey("Escape");
+    for (const button of [discard, keep, save]) flushSync(() => button.click());
+    assert.deepEqual(calls, ["dismiss", "discard", "keep", "save"]);
+  } finally {
+    rendered.cleanup();
+  }
+});
+
 test("ConfirmDialog focuses the confirm button by default", async () => {
   await installDom();
   const rendered = renderDialog();

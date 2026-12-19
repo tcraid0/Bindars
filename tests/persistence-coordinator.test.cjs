@@ -666,3 +666,38 @@ for (const result of ["conflict", "error", "saved-with-recovery"]) {
     } finally { rendered.cleanup(); }
   });
 }
+
+test("error warnings distinguish manual save failures and Save As recovery from quiet autosave pauses", async () => {
+  await installDom();
+  let recovery = null;
+  const rendered = renderCoordinator({
+    autosaveActive: true,
+    dirty: true,
+    sessionKey: 1,
+    documentIdentity: "/tmp/paused.md",
+    captureBuffer: () => ({ content: "words", dirty: true }),
+    getSaveErrorRecovery: () => recovery,
+  });
+
+  try {
+    flushSync(() => rendered.api().recordSaveResult("error"));
+    assert.equal(rendered.api().autosaveIssue.message, "Autosave is paused. Save manually to continue.");
+    assert.equal(rendered.api().autosaveIssue.requiresSaveAs, undefined);
+
+    flushSync(() => rendered.api().recordSaveResult("error", { manual: true }));
+    assert.equal(rendered.api().autosaveIssue.message, "Autosave is paused. Couldn't save.");
+    assert.doesNotMatch(rendered.api().autosaveIssue.message, /Save manually/);
+    assert.equal(rendered.api().autosaveIssue.requiresSaveAs, undefined);
+
+    recovery = "save-as";
+    flushSync(() => rendered.api().recordSaveResult("error"));
+    assert.equal(rendered.api().autosaveIssue.message, "Autosave is paused. Use Save As… to save.");
+    assert.equal(rendered.api().autosaveIssue.requiresSaveAs, true);
+
+    flushSync(() => rendered.api().recordSaveResult("error", { manual: true }));
+    assert.equal(rendered.api().autosaveIssue.message, "Autosave is paused. Use Save As… to save.");
+    assert.equal(rendered.api().autosaveIssue.requiresSaveAs, true);
+  } finally {
+    rendered.cleanup();
+  }
+});

@@ -104,15 +104,15 @@ test("the reader renders emphasis, escapes, and literal markers the same way sea
 
 test("title-page values render emphasis instead of literal markers", () => {
   const html = renderBody("Title: _**BRICK & STEEL**_\nCredit: *Written by*\nAuthor: Stu\n\nINT. X - DAY");
-  assert.match(html, /<h1 class="fountain-title"><span style="text-decoration:underline"><strong>BRICK &amp; STEEL<\/strong><\/span><\/h1>/);
-  assert.match(html, /<p class="fountain-credit"><em>Written by<\/em><\/p>/);
+  assert.match(html, /<h1 class="fountain-title" data-bindars-source-line="1" data-bindars-source-column="1"><span style="text-decoration:underline"><strong>BRICK &amp; STEEL<\/strong><\/span><\/h1>/);
+  assert.match(html, /<p class="fountain-credit" data-bindars-source-line="2" data-bindars-source-column="1"><em>Written by<\/em><\/p>/);
   assert.doesNotMatch(html, /\*\*|_\*/);
 });
 
 test("multi-line action and dialogue keep their line breaks in the rendered text", () => {
   const html = renderBody("The car rolls.\n    It stops.\n\nBOB\nLine one.\nLine two.");
-  assert.match(html, /<p class="fountain-action">The car rolls\.\n    It stops\.<\/p>/);
-  assert.match(html, /<p class="fountain-dialogue" data-character="BOB">Line one\.\nLine two\.<\/p>/);
+  assert.match(html, /<p class="fountain-action" data-bindars-source-line="1" data-bindars-source-column="1">The car rolls\.\n    It stops\.<\/p>/);
+  assert.match(html, /<p class="fountain-dialogue" data-character="BOB" data-bindars-source-line="5" data-bindars-source-column="1">Line one\.\nLine two\.<\/p>/);
 });
 
 test("screen CSS preserves line breaks inside Fountain blocks", () => {
@@ -147,7 +147,7 @@ test("extension variants merge into one character for stats and focus", () => {
   const { computeScriptStats } = require("../.tmp/workspace-tests/src/lib/fountain.js");
   assert.deepEqual(computeScriptStats(parsed).characters.map((c) => [c.name, c.dialogueCount]), [["SARAH", 3]]);
   const html = renderBody("SARAH (INTO PHONE)\nHello?");
-  assert.match(html, /data-character="SARAH">SARAH \(INTO PHONE\)</);
+  assert.match(html, /data-character="SARAH"[^>]*>SARAH \(INTO PHONE\)</);
 });
 
 test("dual dialogue renders two columns with speaker attributes and degrades on stray markers", () => {
@@ -155,16 +155,25 @@ test("dual dialogue renders two columns with speaker attributes and degrades on 
   assert.equal(
     pair,
     '<div class="fountain-dual-dialogue">'
-      + '<div class="fountain-dual-column"><p class="fountain-character" data-character="BOB">BOB</p><p class="fountain-dialogue" data-character="BOB">Hi.</p></div>'
-      + '<div class="fountain-dual-column"><p class="fountain-character" data-character="CAROL">CAROL</p><p class="fountain-parenthetical" data-character="CAROL">(soft)</p><p class="fountain-dialogue" data-character="CAROL">Hey.</p></div>'
+      + '<div class="fountain-dual-column">'
+      + '<p class="fountain-character" data-character="BOB" data-bindars-source-line="1" data-bindars-source-column="1">BOB</p>'
+      + '<p class="fountain-dialogue" data-character="BOB" data-bindars-source-line="2" data-bindars-source-column="1">Hi.</p>'
       + '</div>'
-      + '<p class="fountain-character" data-character="DAN">DAN</p><p class="fountain-dialogue" data-character="DAN">Yo.</p>',
+      + '<div class="fountain-dual-column">'
+      + '<p class="fountain-character" data-character="CAROL" data-bindars-source-line="4" data-bindars-source-column="1">CAROL</p>'
+      + '<p class="fountain-parenthetical" data-character="CAROL" data-bindars-source-line="5" data-bindars-source-column="1">(soft)</p>'
+      + '<p class="fountain-dialogue" data-character="CAROL" data-bindars-source-line="6" data-bindars-source-column="1">Hey.</p>'
+      + '</div>'
+      + '</div>'
+      + '<p class="fountain-character" data-character="DAN" data-bindars-source-line="8" data-bindars-source-column="1">DAN</p>'
+      + '<p class="fountain-dialogue" data-character="DAN" data-bindars-source-line="9" data-bindars-source-column="1">Yo.</p>',
   );
   // A caret with nothing before it has no partner: render the block normally.
   assert.equal(
     renderBody("BOB^\nHi."),
-    '<p class="fountain-character" data-character="BOB">BOB</p><p class="fountain-dialogue" data-character="BOB">Hi.</p>',
+    '<p class="fountain-character" data-character="BOB" data-bindars-source-line="1" data-bindars-source-column="1">BOB</p>'
+      + '<p class="fountain-dialogue" data-character="BOB" data-bindars-source-line="2" data-bindars-source-column="1">Hi.</p>',
   );
   // Speaker tagging continues after the pair.
-  assert.match(renderBody("A\nOne.\n\nB^\nTwo.\n\nThree.\n\nC\nFour."), /data-character="C">Four\./);
+  assert.match(renderBody("A\nOne.\n\nB^\nTwo.\n\nThree.\n\nC\nFour."), /data-character="C"[^>]*>Four\./);
 });
