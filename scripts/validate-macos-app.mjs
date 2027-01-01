@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { promisify } from "node:util";
+import { parseArgs, promisify } from "node:util";
 import { pathToFileURL } from "node:url";
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, "..");
@@ -301,10 +301,13 @@ export function validateMachOInventory(machOFiles, expectedExecutable) {
   }
 }
 
-export function validateArm64Architecture(architectures) {
+export function validateArchitecture(architectures, expected) {
+  if (!["arm64", "x86_64"].includes(expected)) {
+    fail("Expected --arch arm64 or --arch x86_64");
+  }
   const actual = sortedStrings(architectures, "Bundle executable architectures");
-  if (actual.length !== 1 || actual[0] !== "arm64") {
-    fail(`Bundle executable must be exactly arm64; got: ${actual.join(", ") || "none"}`);
+  if (actual.length !== 1 || actual[0] !== expected) {
+    fail(`Bundle executable must be exactly ${expected}; got: ${actual.join(", ") || "none"}`);
   }
   return actual;
 }
@@ -332,7 +335,7 @@ async function resolveBundlePath(argument, config) {
   return path.join(TAURI_ROOT, "target", "release", "bundle", "macos", `${productName}.app`);
 }
 
-async function validateBundle(appBundle, config) {
+async function validateBundle(appBundle, config, expectedArch) {
   if (process.platform !== "darwin") fail("macOS app validation must run on macOS");
   if (!existsSync(appBundle) || !(await stat(appBundle)).isDirectory()) {
     fail(`App bundle does not exist: ${appBundle}`);
@@ -370,8 +373,9 @@ async function validateBundle(appBundle, config) {
   }
   validateMachOInventory(machOFiles, executablePath);
 
-  const architectures = validateArm64Architecture(
+  const architectures = validateArchitecture(
     (await commandOutput("lipo", ["-archs", executablePath])).split(/\s+/u),
+    expectedArch,
   );
 
   const buildDetails = await commandOutput("xcrun", ["vtool", "-show-build", executablePath]);
@@ -439,10 +443,16 @@ async function validateBundle(appBundle, config) {
 }
 
 async function main() {
-  const arguments_ = process.argv.slice(2);
-  if (arguments_.length > 1 || arguments_.includes("--help")) {
-    console.log("Usage: node scripts/validate-macos-app.mjs [path/to/App.app]");
-    process.exitCode = arguments_.includes("--help") ? 0 : 2;
+  const { values, positionals } = parseArgs({
+    options: {
+      arch: { type: "string", default: "arm64" },
+      help: { type: "boolean" },
+    },
+    allowPositionals: true,
+  });
+  if (positionals.length > 1 || values.help) {
+    console.log("Usage: node scripts/validate-macos-app.mjs [--arch arm64|x86_64] [path/to/App.app]");
+    process.exitCode = values.help ? 0 : 2;
     return;
   }
 
@@ -455,8 +465,8 @@ async function main() {
   if (macOSOverlays.length > 0) {
     fail(`macOS configuration overlays need explicit validator support: ${macOSOverlays.join(", ")}`);
   }
-  const appBundle = await resolveBundlePath(arguments_[0], config);
-  await validateBundle(appBundle, config);
+  const appBundle = await resolveBundlePath(positionals[0], config);
+  await validateBundle(appBundle, config, values.arch);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

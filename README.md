@@ -12,7 +12,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/tcraid0/Bindars/releases/download/v1.9.0/Bindars_1.9.0_aarch64.dmg">Mac download (Apple Silicon, macOS 15+)</a> ·
+  Mac (macOS 15+) ·
+  <a href="https://github.com/tcraid0/Bindars/releases/download/v1.9.2/Bindars_1.9.2_aarch64.dmg">Apple Silicon</a> ·
+  <a href="https://github.com/tcraid0/Bindars/releases/download/v1.9.2/Bindars_1.9.2_x86_64.dmg">Intel</a> ·
   <a href="https://github.com/tcraid0/Bindars/releases/latest">Linux releases (.deb, x86_64)</a><br>
   <a href="https://bindars.dev">Website</a> ·
   <a href="#documentation">Documentation</a>
@@ -85,18 +87,18 @@ here too, so you can export your notes when you're ready to revise.
 
 ## Install
 
-### macOS (Apple Silicon)
+### macOS
 
-[Download Bindars 1.9.0 for Mac](https://github.com/tcraid0/Bindars/releases/download/v1.9.0/Bindars_1.9.0_aarch64.dmg),
-open the DMG, and drag **Bindars** into **Applications**. Requires macOS 15 or
-later; Intel Macs aren't supported. The app is signed with Developer ID and
-notarized by Apple. In 1.8.x, choose **Bindars → Check for Updates…**, then
-**Install and Restart**. In 1.9.0, a downloaded update shows **Restart to Update**
-in the toolbar. If you're on 1.7.x or earlier, install from the DMG once.
+Bindars 1.9.2 requires **macOS 15 (Sequoia) or newer**. Open **Apple menu → About This Mac** to check the version and pick the right download.
 
-We tested the reader interactively on macOS 26.6.2. macOS 15 has automated
-build and test coverage. See the [installation notes](docs/installation.md#macos-apple-silicon) for tested scope,
-known limitations, checksums, and updating.
+- **Chip** says Apple M1, M2 or another M-series chip — [Download for Apple Silicon](https://github.com/tcraid0/Bindars/releases/download/v1.9.2/Bindars_1.9.2_aarch64.dmg)
+- **Processor** says Intel — [Download for Intel](https://github.com/tcraid0/Bindars/releases/download/v1.9.2/Bindars_1.9.2_x86_64.dmg)
+
+Open the DMG and drag **Bindars** into **Applications**. Both downloads are
+signed with Developer ID and notarized by Apple. Intel users can get updates
+from the [releases page](https://github.com/tcraid0/Bindars/releases/latest).
+See the [installation notes](docs/installation.md#macos) for checksums, in-app
+updates and what we tested.
 
 ### Debian / Ubuntu / Linux Mint
 

@@ -1,14 +1,20 @@
 ## Downloads
 
-- **Mac (Apple Silicon)** — `Bindars_1.9.2_aarch64.dmg` requires macOS 15.0 or newer.
+Both Mac downloads require **macOS 15 (Sequoia) or newer** and are signed and notarized. Choose **Apple menu → About This Mac** to check your version and processor.
+
+- **[Mac — Apple Silicon](https://github.com/tcraid0/Bindars/releases/download/v1.9.2/Bindars_1.9.2_aarch64.dmg)** if **Chip** shows an Apple M-series chip.
+- **[Mac — Intel](https://github.com/tcraid0/Bindars/releases/download/v1.9.2/Bindars_1.9.2_x86_64.dmg)** if **Processor** shows Intel.
 - **Linux (x86_64)** — Install the `.deb` with `sudo apt install ./Bindars_*_amd64.deb`.
 
-Use `SHA256SUMS-macos.txt` to verify the Mac download or `SHA256SUMS` for the Debian package. Bindars downloads the other Mac files (`.app.tar.gz`, `.sig` and `latest.json`) for in-app updates.
+On Mac, open the DMG and drag **Bindars** into **Applications**. Open it from there.
+
+To verify the download, use `SHA256SUMS-macos.txt` for Apple Silicon, `SHA256SUMS-macos-intel.txt` for Intel, or `SHA256SUMS` for Debian. You can ignore the `.app.tar.gz`, `.sig` and `latest.json` files. Bindars uses them for in-app updates.
 
 ## Changes in 1.9.2
 
 This maintenance update keeps your documents, highlights, notes and settings in their existing formats.
 
+- Home now labels the **Check for Updates** button beside the version. The automatic download prompt includes **Learn more** for privacy details. Retrying a check or download clears the previous error message.
 - Save errors stay visible as you scroll. If Bindars needs a new location, you can choose **Save As…** or **Keep editing** when leaving Edit.
 - Switching between Read and Edit keeps your place within long Fountain scenes.
 - Switching themes or cancelling the Link form keeps your place in the editor. Paste a web address over selected words to turn them into a link.
@@ -22,7 +28,11 @@ This maintenance update keeps your documents, highlights, notes and settings in 
 
 ## Updating
 
-On Mac, choose **Bindars → Check for Updates…**. In 1.9.0, choose **Restart to Update** in the toolbar once the download finishes. In 1.8.x, choose **Install and Restart**. From 1.7.1 or earlier, quit Bindars and replace the application with the copy from the new DMG. See [Saving your work](https://github.com/tcraid0/Bindars/blob/main/docs/recovery-and-privacy.md) for storage locations and downgrade limitations.
+To install manually on Mac, open the DMG, quit Bindars and drag Bindars into Applications, replacing the previous copy if prompted.
+
+**Intel** — This is the first Intel download. The 1.9.2 update feed only contains an Apple Silicon archive. Until a newer release offers an Intel update, use the [releases page](https://github.com/tcraid0/Bindars/releases/latest) to check for Intel downloads, even if the app offers automatic updates.
+
+**Apple Silicon** — To update in the app, choose **Bindars → Check for Updates…**. In 1.9.0, choose **Restart to Update** in the toolbar once the download finishes. In 1.8.x, choose **Install and Restart**. From 1.7.1 or earlier, quit Bindars and replace the application with the copy from the new DMG. See [Saving your work](https://github.com/tcraid0/Bindars/blob/main/docs/recovery-and-privacy.md) for storage locations and downgrade limitations.
 
 On Linux, keep getting updates from the [download page](https://github.com/tcraid0/Bindars/releases/latest).
 
@@ -75,4 +85,10 @@ On Linux, keep getting updates from the [download page](https://github.com/tcrai
 
 ## Verification scope
 
+The Intel download was built from the same 1.9.2 source. [Automated checks on Intel Macs](https://github.com/tcraid0/Bindars/actions/runs/53201418090) running macOS 15.8.3 and 26.7.3 verified the signed DMG and installed copy, opened Markdown and Fountain files, quit, and confirmed the documents were unchanged. We tested editing, saving, bookmarking, reopening and checking for updates under Rosetta on Apple Silicon. We have not tested a full interactive session on an Intel Mac or an Intel in-app upgrade.
+
 We checked the editor and interface changes in WebKit on Apple Silicon with simulated file, clipboard and update operations. The checks covered all four themes, keyboard editing and both reduced motion settings. These checks do not exercise the native Mac installer or a live update.
+
+On Apple Silicon running macOS 26.7.3, we launched the signed app from the update archive with disposable data. We checked Home’s update button with and without network access, saving and conflicts, recovery from a denied write, and refusal to overwrite an exFAT file. A document, bookmark and theme carried over from a test profile used with 1.9.0.
+
+For Apple Silicon, the macOS 15 checks covered an unsigned build in CI. We did not test the signed Apple Silicon app on macOS 15, a clean browser download and offline install, or a full in-app upgrade and restart. Native permission prompts, delayed saves and recovery, Dock and logout behavior, spellcheck and printing were not fully tested for this release.

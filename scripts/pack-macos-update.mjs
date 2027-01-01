@@ -5,7 +5,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { readReleaseConfig, updateArchiveName } from "./update-manifest.mjs";
+import { macArchitectures, readReleaseConfig, updateArchiveName } from "./update-manifest.mjs";
+import { validateArchitecture } from "./validate-macos-app.mjs";
 
 const exec = promisify(execFile);
 const APP_NAME = "Bindars.app";
@@ -41,7 +42,7 @@ function compareContents(unpacked, mounted, relative = APP_NAME) {
   }
 }
 
-async function verifyApp(app, config) {
+async function verifyApp(app, config, expectedArch) {
   const plist = path.join(app, "Contents/Info.plist");
   const { stdout } = await exec("/usr/bin/plutil", ["-convert", "json", "-o", "-", plist]);
   const info = JSON.parse(stdout);
@@ -50,7 +51,7 @@ async function verifyApp(app, config) {
   }
   const executable = path.join(app, "Contents/MacOS", info.CFBundleExecutable);
   const { stdout: arch } = await exec("/usr/bin/lipo", ["-archs", executable]);
-  if (arch.trim() !== "arm64") throw new Error("Expected an Apple Silicon-only Bindars executable");
+  validateArchitecture(arch.trim().split(/\s+/u), expectedArch === "aarch64" ? "arm64" : expectedArch);
 
   await exec("/usr/bin/codesign", ["--verify", "--deep", "--strict", "--verbose=4", app]);
   await exec("/usr/bin/xcrun", ["stapler", "validate", app]);
@@ -71,7 +72,10 @@ async function packUpdate(appPath, dmgPath, outputDir) {
     throw new Error("Expected a final, stapled Bindars.app");
   }
 
-  const archiveName = updateArchiveName(config.version);
+  const arch = macArchitectures.find((candidate) =>
+    path.basename(dmg) === `Bindars_${config.version}_${candidate}.dmg`);
+  if (!arch) throw new Error("Expected a versioned _aarch64.dmg or _x86_64.dmg");
+  const archiveName = updateArchiveName(config.version, arch);
   const output = path.resolve(outputDir, archiveName);
   const temp = mkdtempSync(path.join(path.dirname(output), ".macos-update-"));
   const archive = path.join(temp, archiveName);
@@ -96,7 +100,7 @@ async function packUpdate(appPath, dmgPath, outputDir) {
     if (roots.length !== 1 || roots[0] !== APP_NAME || !lstatSync(unpackedApp).isDirectory()) {
       throw new Error("Archive must contain only " + APP_NAME + " at its root");
     }
-    await verifyApp(unpackedApp, config);
+    await verifyApp(unpackedApp, config, arch);
     if (interruption) throw interruption;
 
     mkdirSync(mount);

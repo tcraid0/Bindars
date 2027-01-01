@@ -109,13 +109,21 @@ jobs:
         run: cargo +1.91.0 check --locked
 
   macos:
-    name: macOS 15 arm64
-    runs-on: macos-15
+    name: macOS 15 ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
 
       - name: Verify runner architecture
-        run: test "$(uname -m)" = arm64
+        run: test "$(uname -m)" = "${{ matrix.arch }}"
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -169,7 +177,10 @@ jobs:
           TMPDIR="$bindars_mount" cargo test --locked --lib document_write::tests::macos_volume_without_swap_refuses_replacement -- --ignored --exact
 
       - name: Typecheck, build, and bundle unsigned app
-        run: npx tauri build --bundles app --no-sign --ci
+        run: npx tauri build --bundles app --no-sign --ci -- --locked
 
       - name: Validate app bundle
-        run: npm run validate:macos-app
+        run: npm run validate:macos-app -- --arch "${{ matrix.arch }}"
+
+      - name: Open Markdown and Fountain in the packaged app
+        run: xcrun swift scripts/smoke-macos.swift src-tauri/target/release/bundle/macos/Bindars.app "${{ matrix.arch }}"
