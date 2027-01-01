@@ -27,14 +27,15 @@ import { sourceVolumeFixture } from "./generate-document-performance-fixtures.mj
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, "..");
 const MACOS_JSC = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc";
-// Generous: every case finishes in well under a second; some regressions take minutes.
+// Some parser regressions take minutes. Keep a hard timeout for every case.
 const CASE_TIMEOUT_MS = 8_000;
-// The Markdown cases take about 0.2 s with the patch on an M-series Mac and
-// 5.6 s (long paragraph) or minutes (word soup) without it.
-const MARKDOWN_BUDGET_MS = 2_000;
-// The table takes about 0.2 s patched, 1.4 s without the edit-map patch, and
-// 5 s on micromark-extension-gfm-table 2.1.1, so its budget is tighter.
-const TABLE_BUDGET_MS = 1_000;
+// On Apple Silicon these Markdown cases take ~0.2 s patched. Without the
+// patches the table took 1.4 s, the long paragraph 5.6 s and word soup minutes.
+// On Intel i7 macOS runners all three patched cases took 1–2 s. Allow 50%
+// headroom for runner load while retaining the tighter Apple Silicon limits.
+const intelMac = process.platform === "darwin" && process.arch === "x64";
+const MARKDOWN_BUDGET_MS = intelMac ? 3_000 : 2_000;
+const TABLE_BUDGET_MS = intelMac ? 3_000 : 1_000;
 // The browser build of decode-named-character-reference creates an element on
 // load and decodes through innerHTML; no case contains a character reference.
 // compatMode keeps KaTeX's load-time quirks-mode warning quiet.

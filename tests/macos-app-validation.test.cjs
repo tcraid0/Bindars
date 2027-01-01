@@ -268,27 +268,19 @@ test("Mach-O inventory rejects unexpected native executables", async () => {
   );
 });
 
-test("arm64 architecture validation accepts exactly one arm64 slice", async () => {
-  const { validateArm64Architecture } = await loadValidator();
+test("the Mac bundle must have exactly the requested architecture", async () => {
+  const { validateArchitecture } = await loadValidator();
 
-  assert.deepEqual(validateArm64Architecture(["arm64"]), ["arm64"]);
-});
-
-test("arm64 architecture validation rejects other or malformed inventories", async () => {
-  const { validateArm64Architecture } = await loadValidator();
-
-  for (const architectures of [
-    ["arm64", "x86_64"],
-    ["x86_64"],
-    [],
-  ]) {
-    assert.throws(
-      () => validateArm64Architecture(architectures),
-      /Bundle executable must be exactly arm64/,
-    );
+  for (const expected of ["arm64", "x86_64"]) {
+    const other = expected === "arm64" ? "x86_64" : "arm64";
+    assert.deepEqual(validateArchitecture([expected], expected), [expected]);
+    for (const actual of [[other], [expected, other], [expected, expected], []]) {
+      assert.throws(() => validateArchitecture(actual, expected), /must be exactly/);
+    }
   }
+  assert.throws(() => validateArchitecture(["i386"], "i386"), /Expected --arch/);
   assert.throws(
-    () => validateArm64Architecture("arm64"),
+    () => validateArchitecture("arm64", "arm64"),
     /must be an array of strings/,
   );
 });
