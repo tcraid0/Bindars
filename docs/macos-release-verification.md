@@ -1,10 +1,14 @@
 # macOS release verification
 
-Use this procedure for a Developer ID release distributed from the website.
-Record results for the exact candidate; this document is not evidence that a
-candidate has passed. The current baseline is an Apple Silicon (`arm64`) app
-requiring macOS 15.0 or newer. An Intel or universal candidate needs separate
-architecture validation and runtime coverage.
+Build separate Apple Silicon and Intel apps from the same commit. Both
+require macOS 15.0 or newer. Follow steps 1–4 for each architecture with
+separate staging and evidence directories. Record results for the exact
+artifacts you intend to ship.
+
+| Mac | Rust target | Mach-O architecture | Release filename suffix | Updater platform |
+| --- | --- | --- | --- | --- |
+| Apple Silicon | `aarch64-apple-darwin` | `arm64` | `_aarch64` | `darwin-aarch64` |
+| Intel | `x86_64-apple-darwin` | `x86_64` | `_x86_64` | `darwin-x86_64` |
 
 Keep certificate backups, credentials, account details, and private release
 evidence outside the repository. Use an existing Keychain profile for
@@ -28,7 +32,7 @@ Record these expected values from the frozen source:
 | Item | Source of expectation |
 | --- | --- |
 | Identifier, version, minimum macOS | `src-tauri/tauri.conf.json` |
-| Architecture | Explicit candidate target; currently `arm64` |
+| Architecture | Exactly one Mach-O architecture from the table above |
 | Main executable, icon, associations, resources | Unsigned bundle inventory and Tauri configuration |
 | Developer ID team | Independently confirmed release identity, kept in private evidence |
 | Hardened Runtime | Enabled; also inspect the resulting signature |
@@ -43,14 +47,33 @@ must match the release stage being performed. See the
 
 ## 2. Preserve the unsigned CI check
 
-For the unsigned build, use an environment without signing/notarization inputs:
+Run the native build on each Mac without signing or notarization inputs.
+CI uses `macos-15` and `macos-15-intel` and checks the runner architecture.
 
 ```sh
 npx tauri build --bundles app --no-sign --ci -- --locked
-npm run validate:macos-app
+npm run validate:macos-app -- --arch "$(uname -m)"
+xcrun swift scripts/smoke-macos.swift src-tauri/target/release/bundle/macos/Bindars.app "$(uname -m)"
 ```
 
-The validator checks plist metadata, the `arm64` executable and deployment
+To build the Intel candidate on Apple Silicon, use the explicit target and
+bundle path. The last two commands run Intel code locally through Rosetta.
+
+```sh
+rustup target add x86_64-apple-darwin
+npx tauri build --target x86_64-apple-darwin --bundles app --no-sign --ci -- --locked
+intel_app=src-tauri/target/x86_64-apple-darwin/release/bundle/macos/Bindars.app
+npm run validate:macos-app -- --arch x86_64 "$intel_app"
+cargo test --manifest-path src-tauri/Cargo.toml --locked --target x86_64-apple-darwin
+xcrun swift scripts/smoke-macos.swift "$intel_app" x86_64
+```
+
+The smoke test opens disposable Markdown and Fountain documents in separate
+homes. It checks the running architecture, the Recent entry and the original
+file contents after quit. Run it again with the installed app from the final
+DMG on a native host for each architecture. Record any missing coverage.
+
+The validator checks plist metadata, the requested architecture and deployment
 target, file associations, icon/license/notice bytes, and executable inventory.
 It intentionally rejects a Developer ID signature and signing configuration.
 Do not disable those checks or run this validator as the acceptance test for a
@@ -160,6 +183,7 @@ substitute for launching a quarantined download on another clean environment.
 For a signed, notarized, stapled DMG, also inspect the actual distribution file:
 
 ```sh
+# Use _x86_64.dmg for the Intel pass.
 bindars_dmg="/absolute/path/to/Bindars_<version>_aarch64.dmg"
 /usr/bin/hdiutil verify "$bindars_dmg" \
   > "$bindars_evidence/dmg-integrity.log" 2>&1
@@ -185,20 +209,22 @@ acceptance record and requires renewed verification as applicable.
 
 ## 5. Prepare the macOS update assets
 
-From the frozen release checkout, use the final stapled app from step 4 and
-the final DMG. Make a fresh local directory for the files that will go on
-GitHub. Use the exact release tag. For a pre-release, set
-`bindars_tag` to the actual tag, for example `v1.8.0-rehearsal.1`.
+Keep each final stapled app and its matching DMG in its own directory.
+Set the paths below and use the exact release tag. For a pre-release,
+set `bindars_tag` to the actual tag, for example `v1.8.0-rehearsal.1`.
 
 ```sh
 bindars_version=$(node -p 'require("./src-tauri/tauri.conf.json").version')
 bindars_tag="v$bindars_version"
+bindars_candidates="/absolute/path/to/directory/with/aarch64/and/x86_64/subdirectories"
 bindars_release_dir="/absolute/path/to/new-release-assets"
 mkdir "$bindars_release_dir"
-cp "$bindars_dmg" "$bindars_release_dir/Bindars_${bindars_version}_aarch64.dmg"
-node scripts/pack-macos-update.mjs "$bindars_app" \
-  "$bindars_release_dir/Bindars_${bindars_version}_aarch64.dmg" "$bindars_release_dir"
-bindars_archive="$bindars_release_dir/Bindars_${bindars_version}_aarch64.app.tar.gz"
+for arch in aarch64 x86_64; do
+  name="Bindars_${bindars_version}_${arch}"
+  cp "$bindars_candidates/$arch/$name.dmg" "$bindars_release_dir/$name.dmg"
+  node scripts/pack-macos-update.mjs "$bindars_candidates/$arch/Bindars.app" \
+    "$bindars_release_dir/$name.dmg" "$bindars_release_dir"
+done
 ```
 
 The packer validates the input app's staple before creating the archive. It
@@ -215,26 +241,31 @@ backup of the key.
 
 ```sh
 unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-npx tauri signer sign -f "$HOME/.tauri/bindars-updates.key" \
-  --app-version "$bindars_version" "$bindars_archive"
-node scripts/update-manifest.mjs "$bindars_version" "$bindars_tag" "$bindars_archive"
+for arch in aarch64 x86_64; do
+  npx tauri signer sign -f "$HOME/.tauri/bindars-updates.key" \
+    --app-version "$bindars_version" "$bindars_release_dir/Bindars_${bindars_version}_${arch}.app.tar.gz"
+done
+node scripts/update-manifest.mjs "$bindars_version" "$bindars_tag" "$bindars_release_dir"
 ```
 
-The manifest script verifies the archive and the signed version using the
-public key in the release configuration. It writes `latest.json` beside the
-archive and its `.sig` file, with the download URL for this tag and the
-`darwin-aarch64` entry. If you replace the archive, repeat the verification
-and signing and regenerate the manifest and checksums in a fresh staging
-directory.
+The manifest script requires both archives and both signatures. It verifies
+each signed filename, version and archive with the configured public key
+before writing one `latest.json` with `darwin-aarch64` and `darwin-x86_64`.
+If either archive changes, verify and sign the replacement and regenerate
+the manifest and checksums in a fresh staging directory.
 
 ```sh
 (
   cd "$bindars_release_dir"
-  shasum -a 256 "Bindars_${bindars_version}_aarch64.dmg" \
-    "${bindars_archive##*/}" "${bindars_archive##*/}.sig" latest.json > SHA256SUMS-macos.txt
+  shasum -a 256 Bindars_"${bindars_version}"_{aarch64,x86_64}.{dmg,app.tar.gz,app.tar.gz.sig} \
+    latest.json > SHA256SUMS-macos.txt
   shasum -a 256 -c SHA256SUMS-macos.txt
 )
 ```
+
+The first Intel DMG was added to 1.9.2 after its Apple Silicon release. It
+has a separate `SHA256SUMS-macos-intel.txt`. Leave that release's original
+update assets in place. Use the two-platform procedure above for new releases.
 
 ## 6. Test the packaged application
 
@@ -273,18 +304,18 @@ does not replace application testing or responsibility for untrusted documents.
 
 Wait for the tagged GitHub release workflow to create the draft with the tested
 Debian package and its `SHA256SUMS`. Verify the draft tag matches the tag used
-for the Mac manifest. Attach the final DMG, the update archive, its `.sig`,
+for the Mac manifest. Attach both final DMGs, both update archives and their `.sig` files,
 `latest.json`, and `SHA256SUMS-macos.txt`. Confirm the attached filenames
-match the manifest URL and the checksum files, and check the attached files
+match both manifest URLs and the checksum files, and check the attached files
 against their checksums.
 
 Publish once all assets are present. For a stable release, use GitHub's latest
 release setting. Keep the pre-release flag on test releases so GitHub's latest
 release endpoint skips them. After publishing a stable release, check that the
-latest release serves the expected manifest and that its update archive URL
-downloads the asset you signed.
+latest release serves the expected manifest and that both URLs download the
+respective signed archives.
 
-To stop offering a bad update, delete `latest.json` and the update archive
+To stop offering a bad update, delete `latest.json` and the affected update archives
 from the affected release. A running copy that found the update before it was
 withdrawn keeps offering it until it checks again, and without the archive its
 download fails. Clients that already downloaded the archive may still have it. Publish a

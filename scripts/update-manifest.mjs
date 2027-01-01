@@ -13,13 +13,16 @@ export function readReleaseConfig() {
   return JSON.parse(readFileSync(CONFIG_PATH, "utf8"));
 }
 
-export function updateArchiveName(version) {
+export const macArchitectures = ["aarch64", "x86_64"];
+
+export function updateArchiveName(version, arch) {
   // Keep the filename safe for GitHub release assets and the tag safe as a URL segment.
   const releaseVersion = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*))?$/u.exec(version);
   if (!releaseVersion || releaseVersion[1]?.split(".").some((part) => /^0\d+$/u.test(part))) {
     throw new Error("Expected a release version such as 1.8.0 or 1.8.0-rc.1");
   }
-  return "Bindars_" + version + "_aarch64.app.tar.gz";
+  if (!macArchitectures.includes(arch)) throw new Error("Unsupported Mac architecture");
+  return `Bindars_${version}_${arch}.app.tar.gz`;
 }
 
 function decodeBase64(value, label, length) {
@@ -33,7 +36,7 @@ function decodeBase64(value, label, length) {
   return bytes;
 }
 
-function verifyUpdateSignature(archive, signature, publicKey, version) {
+function verifyUpdateSignature(archive, signature, publicKey, version, archiveName) {
   // Tauri wraps the UTF-8 minisign files in base64. Minisign stores the
   // two-byte algorithm and eight-byte key ID before the key or signature.
   const [, keyLine] = utf8.decode(decodeBase64(publicKey, "Tauri public key")).split(/\r?\n/u);
@@ -79,36 +82,37 @@ function verifyUpdateSignature(archive, signature, publicKey, version) {
   if (signedVersion.slice("version:".length).replace(/^v+/u, "") !== version) {
     throw new Error("Signature app version does not match " + version);
   }
+  // Both builds use the same key and version. Reject a renamed archive/signature pair.
+  const signedFile = trustedComment.split("\t").find((field) => field.startsWith("file:"));
+  if (signedFile !== "file:" + archiveName) {
+    throw new Error("Signature file name does not match " + archiveName);
+  }
 }
 
-export function writeUpdateManifest({ config, version, tag, archivePath }) {
+export function writeUpdateManifest({ config, version, tag, directory }) {
   if (version !== config.version) {
     throw new Error("Version must match src-tauri/tauri.conf.json (" + config.version + ")");
   }
-  const archiveName = updateArchiveName(version);
+  const archives = macArchitectures.map((arch) => [arch, updateArchiveName(version, arch)]);
   const versionTag = "v" + version;
   // The release workflow also permits tags like v1.8.0-rehearsal.1 for pre-releases.
   const suffix = tag.slice(versionTag.length);
   if (!tag.startsWith(versionTag) || (suffix && !/^-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/u.test(suffix))) {
     throw new Error("Expected the release tag " + versionTag + " or that tag with a pre-release suffix");
   }
-  if (path.basename(archivePath) !== archiveName) {
-    throw new Error("Expected update asset named " + archiveName);
+  const platforms = {};
+  for (const [arch, name] of archives) {
+    const archive = path.join(directory, name);
+    const signature = readFileSync(archive + ".sig", "utf8").trim();
+    verifyUpdateSignature(readFileSync(archive), signature, config.plugins?.updater?.pubkey, version, name);
+    platforms["darwin-" + arch] = { signature, url: RELEASES + "/download/" + tag + "/" + name };
   }
-  const signature = readFileSync(archivePath + ".sig", "utf8").trim();
-  verifyUpdateSignature(readFileSync(archivePath), signature, config.plugins?.updater?.pubkey, version);
 
   const manifest = {
     version,
     pub_date: new Date().toISOString(),
-    platforms: {
-      "darwin-aarch64": {
-        signature,
-        url: RELEASES + "/download/" + tag + "/" + archiveName,
-      },
-    },
+    platforms,
   };
-  const directory = path.dirname(path.resolve(archivePath));
   const output = path.join(directory, "latest.json");
   const temp = mkdtempSync(path.join(directory, ".update-manifest-"));
   try {
@@ -123,11 +127,11 @@ export function writeUpdateManifest({ config, version, tag, archivePath }) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const [version, tag, archivePath, ...extra] = process.argv.slice(2);
-    if (!version || !tag || !archivePath || extra.length) {
-      throw new Error("Usage: node scripts/update-manifest.mjs <version> <tag> <archive>");
+    const [version, tag, directory, ...extra] = process.argv.slice(2);
+    if (!version || !tag || !directory || extra.length) {
+      throw new Error("Usage: node scripts/update-manifest.mjs <version> <tag> <directory containing both signed archives>");
     }
-    console.log(writeUpdateManifest({ config: readReleaseConfig(), version, tag, archivePath }));
+    console.log(writeUpdateManifest({ config: readReleaseConfig(), version, tag, directory: path.resolve(directory) }));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

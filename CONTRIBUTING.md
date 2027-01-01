@@ -104,9 +104,9 @@ libraries, checksum, and smoke-test log before creating a version tag.
 A `v*` tag rebuilds, runs the same verification, and drafts a GitHub release
 with the tested Debian package and its checksums. A manually dispatched
 candidate and a later tag build are separate artifacts. Review the tag build's
-results before publishing. Attach the verified Mac DMG, signed update archive,
-signature, manifest, and Mac checksums to the draft, then publish it once all
-the files are present. Leave pre-release drafts marked as pre-releases.
+results before publishing. Attach both verified Mac DMGs, both signed update
+archives and their signatures, the shared manifest, and Mac checksums to the
+draft, then publish it once all the files are present. Leave pre-release drafts marked as pre-releases.
 
 Finalize `.github/release-body.md` and synchronize the package, lockfile, Cargo,
 and Tauri versions before creating the tag: release notes come from the tagged
